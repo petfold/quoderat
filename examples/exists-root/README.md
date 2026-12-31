@@ -12,7 +12,7 @@ which has `vlean` compute the address of the statement in `Challenge.lean`, find
 
 On 2026-12-31, on one laptop, with VLean at `47a8e7a` and an index on local disk: `vlean hash` gave the statement the address `00b18f3e4d5565104de3240b16366305609bc9a546b40d9746e59ac056b256aa`, which is the address of `Complex.exists_root` in VLean's published Mathlib proof, and the check ended in `accepted` after 16.6 s, having fetched 604,611 bytes ([results](../../docs/results/phase1-2026-12-31.md) §5). That run used a Mathlib that was already built.
 
-Not yet run: this project from a clean checkout. It needs Lean's toolchain and Mathlib's build cache first, about 10 GiB:
+Not yet run: this project from a clean checkout, where `lake update` writes the manifest. The run above had a manifest that pins Mathlib at the tag `v4.36.0` and its eight dependencies at the revisions Mathlib's own manifest names there, which is what `lake update` resolves from this `lakefile.toml`. A clean checkout needs Lean's toolchain and Mathlib's build cache first, about 10 GiB:
 
 ```sh
 lake update          # resolves Mathlib at v4.36.0 and fetches its build cache
