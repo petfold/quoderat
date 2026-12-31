@@ -24,7 +24,7 @@ An hour, with no code beyond a few lines of arithmetic. It exists because VLean 
 2. **Choose the commit** the spikes use. `main` if it still accepts the published examples. If #93 has merged, claims are format version 2 and the published claim must be opened again: note which.
 3. Repeat the arithmetic of DESIGN §8 with `swarmfs.stamps.suggest_depth` and `overflow_risk`, and with the current price from a node. One table: file or form, bytes, chunks, depth, price for a month and for a year.
 4. Update `VLEAN.md` for anything in step 1 that it states otherwise.
-5. Read the neighbours listed in CONTEXT §5. For Ix in particular: are its proof of Mathlib and its catalogue published as files, under what licence, and at what sizes? It is the fallback for a public demonstration if D4 does not close.
+5. Read the neighbours listed in CONTEXT §5. For Ix in particular: are its proof of Mathlib and its catalogue published as files, under what licence, and at what sizes? On 2026-12-31 they were not published (CONTEXT §2.2). What does a reader need on disk to check one theorem: the 3.3 GB environment, or only a certificate and an inclusion proof? The answer decides whether Ix can be the fallback for a public demonstration if D4 does not close, and what could be offered to its authors.
 
 ### Output
 

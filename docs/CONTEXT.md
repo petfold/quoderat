@@ -41,7 +41,11 @@ Both registries rest on the same evidence: someone ran the check, here is the re
 - its addresses are BLAKE3 hashes that leave names out, where VLean's are Poseidon2 hashes that include them;
 - it is pinned to Lean 4.34.1, where VLean is on 4.36;
 - it folds twelve libraries across five Lean releases into one catalogue proof, with an inclusion proof per theorem of under 2 KiB;
-- it has a local store, catalogue files, and `ix dev net`, a transfer of artefacts by content address over iroh, which its own documentation calls a demonstration.
+- it has a local store, catalogue files, and `ix dev net`, a transfer of artefacts by content address over iroh, which its own documentation calls a demonstration;
+- it offers nothing of release 0.5 to download. The repository has no release files. Its catalogue of libraries is built by a pipeline that keeps each library's environment in a storage bucket, read and written with AWS credentials, for which no public address is given. Its roadmap puts published verification bundles (proof, environment, expected digest) at release 1.0 and names no place for them;
+- its files are larger where it counts. The one Mathlib proof in its repository is a test fixture from September 2026 of 9.8 MB, and by that fixture's own note the environment it is about is 3.3 GB. Stored on Swarm that is about 820,000 chunks and a batch of depth 22, some 550 xBZZ a year, four times everything in DESIGN §8 for VLean. Its inclusion proofs and compressed certificates are small and would cost little.
+
+The last two points were read on 2026-12-31 at Ix commit `c160d10`; the storage figure is ours, computed offline as in DESIGN §8. Whether a reader needs that environment to check one theorem is not yet known, and S0 asks.
 
 Earlier and smaller attempts at the same thing exist: zkPi (2024), Yatima (the Ix team's first try), pico-lean, lean-succinct, and zk-nanoda, which by its own account stores proofs on Arweave. The survey listed these and did not read them closely.
 
@@ -111,7 +115,7 @@ The first commit of this repository holds the documents as they were handed over
 | The read path is a protocol (D17); Python stays for the tool (D5) | upstream is Rust and self-contained; a layout it can read is the only thing it could adopt |
 | Spikes: S0 added, S6 moved up, S5's control for conditional claims corrected ([SPIKES.md](SPIKES.md)) | upstream changes daily; S6 decides what S4 must store; the control described behaviour VLean does not have |
 | Threats T15 and T16 added; T1, T2, T4, T5, T8 and T9 sharpened | a miss caused by another build looks like "not proved"; building a statement's project runs code |
-| The issue for VLean rewritten ([outreach/vlean-issue.md](outreach/vlean-issue.md)) | the licence already has a pull request; the distribution gap is one they name themselves |
+| The issue for VLean rewritten ([outreach/vlean-issue.md](outreach/vlean-issue.md)), and filed as vlean#101 | the licence already has a pull request; the distribution gap is one they name themselves |
 | The case study in [PROPOSAL.md](PROPOSAL.md) corrected | the archive's hash was published by those who checked it; several kernels took part, not one |
 | quoderat is described as carrying evidence, beside the registries (D18) | Palomar and QED exist and are large |
 | Licence added: BSD-3-Clause (D3) | Peter's decision |
@@ -120,8 +124,8 @@ The first commit of this repository holds the documents as they were handed over
 
 Before each spike (S0 does this):
 
-- `zksecurity/vlean`: the head of `main`; vlean#99 (licence), #93 (claims version 2), #94 (the local index), #92, #97 (names in addresses).
+- `zksecurity/vlean`: the head of `main`; our issue, vlean#101, and any answer to it; vlean#99 (licence), #93 (claims version 2), #94 (the local index), #92, #97 (names in addresses).
 - `zksecurity/leap`: the branch `vlean-main`, and the line in `lab/ideas/vlean/plan.md` about where users get VLean and Mathlib's proof.
-- `argumentcomputer/ix`: whether its proofs and catalogue are published as files, and whether `ix dev net` grows into a service.
+- `argumentcomputer/ix`: whether its proofs and catalogue are published as files (not on 2026-12-31, §2.2), what a reader needs to check one theorem, and whether `ix dev net` grows into a service.
 - Palomar and QED: any mention of succinct proofs or claims in an entry.
 - Lean releases: which version Mathlib and the registries' entries are on, against the version VLean's keys serve.

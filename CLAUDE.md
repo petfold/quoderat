@@ -25,10 +25,10 @@ Done:
 
 - `github.com/petfold/quoderat` exists and is public.
 - The licence is BSD-3-Clause (D3, closed by Peter on 2026-12-31).
+- The VLean issue is filed: [zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101) (2026-12-31; text in [docs/outreach/vlean-issue.md](docs/outreach/vlean-issue.md)). No answer yet. Read it before each spike: the answer bears on D4, D5, D6, D9 and D13.
 
 Waiting on the owner (Peter):
 
-- filing the VLean issue ([docs/outreach/vlean-issue.md](docs/outreach/vlean-issue.md)), which bears on D4 and D13;
 - claiming `quoderat` on PyPI (free on PyPI, crates.io and npm on 2026-12-31).
 
 This is a side project. Prefer the smallest thing that answers a spike's question. Do not start Phase 1 before the Phase 0 gate.

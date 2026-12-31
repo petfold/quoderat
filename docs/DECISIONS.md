@@ -38,7 +38,7 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Context.** At `5be3cca` their repository has no licence file and no `license` field in its Cargo manifests. Without a grant, redistribution and modification are not clearly permitted. This is not legal advice. vlean#99, opened on 2026-12-30 by one of their own contributors and not yet merged, puts VLean under the Apache License 2.0 with a `NOTICE` file, and says the repository's lack of a licence is why.
 **Decision until answered.** No VLean source or artefacts in this repository. Nothing of theirs on a public network. `vlean` is an external binary each user builds from their checkout. Spikes run on a local Bee.
 **Closes when.** vlean#99 or its like is merged; or they give written permission to mirror the published examples; or Peter decides the project stays a local demo.
-**Still to ask.** Whether the licence is meant to cover the published example files, which are generated data and include an object in Git LFS. One line from them settles it. The issue asks.
+**Asked** in [vlean#101](https://github.com/zksecurity/vlean/issues/101) on 2026-12-31, no answer yet: whether the licence is meant to cover the published example files, which are generated data and include an object in Git LFS. One line from them settles it.
 **Consequences.** Phase 1's public mirror waits on this. Test fixtures are files we write by hand in the documented format.
 
 ## D5 — Stack
@@ -55,7 +55,7 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Options.** (a) the VLean commit alone; (b) the SHA-256 of the keys file in the checkout the binary was built from; (c) both; (d) a probe: a small claim recorded with each set of keys, which a binary either accepts or does not.
 **Leaning.** (c) to name, (d) to test. A binary that accepts the probe has the keys, whatever it calls itself. The commit is the fallback if S1 finds the file's hash does not track the keys.
 **Consequences.** Every index record carries this identifier. The resolver refuses to report an acceptance without one, and reports a mismatch of keys as `no result`, never as `rejected`.
-**To ask upstream.** A command that prints the embedded pins or a digest of them.
+**Asked upstream** (vlean#101). A command that prints the embedded pins or a digest of them.
 
 ## D7 — Redundancy level for stored files
 **Status:** proposed (S3 confirms) (*revised 2026-12-31*)
@@ -95,11 +95,11 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Provision.** Index keys are namespaced by checker from the first version (DESIGN §5).
 
 ## D13 — Relationship with VLean upstream
-**Status:** open (issue: not yet filed) (*revised 2026-12-31*)
+**Status:** open (issue filed 2026-12-31 as vlean#101; no answer yet) (*revised 2026-12-31*)
 **What upstream is doing.** VLean's first consumer is Leap, zkSecurity's own Lean toolchain: a theorem there can name a claim file in place of its proof. Leap's notes call it open where users download VLean and Mathlib's proof, and list a place for them among the things to do before that work lands. The licence has a pull request. VLean has no registry and its design mentions none (VLEAN §9, §10).
-**Plan.** File the issue now ([outreach/vlean-issue.md](outreach/vlean-issue.md)). It asks what they plan for distribution and offers a content-addressed mirror, found by root and by address. Come back with a demo after Phase 1. Ask then for whichever small change their answer points to: a base or a claim resolved through an external command or a URL, their index as a documented file, a way to print the key pins.
+**Plan.** The issue is filed: [vlean#101](https://github.com/zksecurity/vlean/issues/101), with its text in [outreach/vlean-issue.md](outreach/vlean-issue.md). It asks what they plan for distribution and offers a content-addressed mirror, found by root and by address. Come back with a demo after Phase 1. Ask then for whichever small change their answer points to: a base or a claim resolved through an external command or a URL, their index as a documented file, a way to print the key pins.
 **What would stop the project.** Upstream shipping lookup of claims by address that is open to other publishers. A download location for their own Mathlib proof is not that: quoderat would list it as one more source (DESIGN §4).
-**Not only VLean.** Ix, a rival succinct checker for Lean, shipped a proof of Mathlib three days before VLean's announcement and has a demonstration of transfer by content address (CONTEXT §2.2). The same stop condition applies if it becomes a public network. Until then it is a second possible source of claims, and it is already licensed.
+**Not only VLean.** Ix, a rival succinct checker for Lean, shipped a proof of Mathlib three days before VLean's announcement and has a demonstration of transfer by content address (CONTEXT §2.2). The same stop condition applies if it becomes a public network. Until then it is a second possible source of claims, and it is already licensed. It has not been approached. Read on 2026-12-31: it offers no download for its proofs either, and the Mathlib environment behind the one proof kept in its repository is 3.3 GB, a batch of depth 22 to mirror. So what could be offered to it is narrower than what is offered to VLean: a place for its small proofs, not for its environments.
 
 ## D14 — v0 checks only claims from the empty tree
 **Status:** proposed (2026-12-31)

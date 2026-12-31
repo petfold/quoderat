@@ -1,11 +1,14 @@
 # Issue for zksecurity/vlean
 
-Status: revised 2026-12-31, not yet filed. When filed, put the link here and in DECISIONS.md (D4, D13).
+Status: **filed on 2026-12-31 as [zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101)**. No answer yet. The text below is what was filed.
 
-Before filing:
+Checked on the day, before filing:
 
-- Check whether vlean#99 has merged. If it has, question 1 becomes a request for one line of confirmation about the example files.
-- Check that Leap's notes still say what the second paragraph cites. They are on a branch and change daily.
+- vlean#99 was still open and unmerged, and `main` still at `5be3cca`, so question 1 stands as written.
+- Leap's notes still said what the second paragraph cites, at commit `47c20ca` of the branch `vlean-main`. The two links are pinned to that commit and line, so the citation holds after the notes change.
+- Nobody had raised the subject: every earlier issue in the repository is a task of the authors' own.
+
+When they answer, the questions map to decisions: question 1 to D4, question 2 to D13, question 3 to D5 and D17, the index to D9, the key pins to D6.
 
 **Title:** A content-addressed home for publications and claims
 
@@ -13,7 +16,7 @@ Before filing:
 
 Thanks for VLean, and for writing its design down so fully.
 
-Leap's notes say that where users download vlean and Mathlib's proof is still open ([succinct.md](https://github.com/zksecurity/leap/blob/vlean-main/lab/ideas/vlean/succinct.md), [plan.md](https://github.com/zksecurity/leap/blob/vlean-main/lab/ideas/vlean/plan.md)), and in #92 a claim is described as something a server may hand to a light client. I am starting a small outside layer for those two things, and would like to fit in with what you plan.
+Leap's notes say that where users download vlean and Mathlib's proof is still open ([succinct.md](https://github.com/zksecurity/leap/blob/47c20ca98c675db06206965e573a6fd773bcef9b/lab/ideas/vlean/succinct.md#L67), [plan.md](https://github.com/zksecurity/leap/blob/47c20ca98c675db06206965e573a6fd773bcef9b/lab/ideas/vlean/plan.md#L78)), and in #92 a claim is described as something a server may hand to a light client. I am starting a small outside layer for those two things, and would like to fit in with what you plan.
 
 **What it is.** [quoderat](https://github.com/petfold/quoderat) stores publications and claims on [Ethereum Swarm](https://www.ethswarm.org/), which is content-addressed storage, and keeps an index over them:
 

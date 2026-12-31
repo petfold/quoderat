@@ -12,7 +12,7 @@ Owner's tasks:
 
 - [x] Create `petfold/quoderat` (2026-12-31)
 - [x] Confirm the licence for this repository (D3): BSD-3-Clause (2026-12-31)
-- [ ] File the VLean issue ([docs/outreach/vlean-issue.md](docs/outreach/vlean-issue.md)); record the link in D4 and D13
+- [x] File the VLean issue: [vlean#101](https://github.com/zksecurity/vlean/issues/101) (2026-12-31), recorded in D4 and D13
 - [ ] Claim `quoderat` on PyPI
 
 Spikes, in the order they run:

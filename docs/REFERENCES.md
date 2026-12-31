@@ -47,6 +47,10 @@ Read on or before 2026-12-31. Commit hashes say which state was read. The last s
 ## Other short proofs for Lean
 
 - Ix 0.5 "Archimedes", Argument, 2026-12-24: https://argument.xyz/blog/ix-0-5/ — repository https://github.com/argumentcomputer/ix, `docs/cli.md` for the store, the catalogues and `ix dev net`. Its figures are the vendor's.
+- Ix's roadmap to 1.0, §6.3 on packaging and distribution: https://github.com/argumentcomputer/ix/blob/c160d10a6ef6959f48dbc7e68c3a400a0b361207/docs/roadmap-0.5-to-1.0.md
+- The Mathlib proof kept in Ix's repository as a test fixture, with the sizes of the environment and manifest it was made from: https://github.com/argumentcomputer/ix/blob/c160d10a6ef6959f48dbc7e68c3a400a0b361207/Tests/Fixtures/Aggregate/mathlib-2026-09-03/PROVENANCE.md
+- TruthLib, the pipeline that builds Ix's catalogue of libraries; `docs/pipeline.md` says where its artefacts go: https://github.com/argumentcomputer/TruthLib
+- Where Ix's authors ask to be approached, a Zulip server first and issues second: https://github.com/argumentcomputer/ix/blob/c160d10a6ef6959f48dbc7e68c3a400a0b361207/CONTRIBUTING.md
 - zkPi (Laufer, Ozdemir, Boneh), ePrint 2024/267, cited in VLean's design as prior art: https://eprint.iacr.org/2024/267
 
 ## Swarm side
