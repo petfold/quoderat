@@ -129,11 +129,12 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Not only VLean.** Ix, a rival succinct checker for Lean, shipped a proof of Mathlib three days before VLean's announcement and has a demonstration of transfer by content address (CONTEXT §2.2). The same stop condition applies if that becomes a public network. Ix has not been approached, and a closer reading on 2026-12-31 says not to yet: release 0.5 cannot show one theorem of a large library without the library, and a reader cannot compute its address of a theorem from a statement, so quoderat's lookup by address has nothing to serve. What is left to offer is plain storage for certificates and for environments of gigabytes. Look again when `ix margin` binds a theorem of a large library to a certificate, when `ix elab` ties a statement to an address, or when the bundles promised for release 1.0 are published.
 
 ## D14 — v0 checks only claims from the empty tree
-**Status:** proposed (2026-12-31)
+**Status:** closed (Peter, 2026-12-31)
 **Context.** The first draft printed `accepted conditionally` for a claim with another before root, behind an `--allow-conditional` flag. Read again, `vlean verify` does not accept such a claim on its own: it needs `--initial` naming the publication or list that the claim rests on, and reads all of it (VLEAN §6).
 **Decision.** quoderat never passes `--initial`. A claim whose before root is not the empty tree is reported as `no result`, with the root. The flag is dropped.
 **Why.** One fewer way to show something weaker than a proof as a proof (THREATS T2), and no code for a case nobody has asked for.
 **Still required.** The report reads `conditional`, `initial.basis` and `assumed_axioms_missing_self` from the verifier's JSON and refuses to print `accepted` unless all three say unconditional.
+**Decided (Peter, 2026-12-31, about 21:10 UTC).** Three choices were put to him: only claims from the empty tree; conditional claims too, behind a switch and labelled; or quoderat finding what a conditional claim rests on and checking the chain itself. He took the first: "yes, only complete proofs, no result for conditional ones". The switch can be added if someone asks for it. The third was never ours to do: joining two results is VLean's work, inside a proof.
 
 ## D15 — With a statement, the verdict is `vlean comparator`'s
 **Status:** closed (Peter, 2026-12-31), with S1's three additions
