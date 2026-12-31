@@ -100,7 +100,7 @@ The index has two parts, because its contents are of two kinds.
 | `names` | display name and leaf number, sorted by name | a binary search by range read, under a small sparse top |
 | `tree` | the digest of every node of the publication's tree (Phase 2, §8) | a few range reads along a path |
 
-S4 settles the row layouts. Names are lookup hints, and one display name can stand for several declarations.
+S4 settles the row layouts. Names are lookup hints, and one display name can stand for several declarations. S2 saw it under one root: 1,114 display names of the Riemann hypothesis publication are also in its Mathlib base, each with another address there, and `vlean open` by name returns the top layer's leaf without a word. So a `names` row leads to every leaf of that name, and the resolver lists them all.
 
 Properties this gives:
 
@@ -109,7 +109,7 @@ Properties this gives:
 - **Anyone can run one.** An index is a feed with an owner. A reader may follow several. Replacing the operator changes nothing about what is trusted.
 - **It can be read without our code.** A lookup is a feed read and a handful of HTTP range requests against a Bee node or a gateway. Any language can do that in a page of code (D17).
 
-**Why the listing is not in recordstore.** The first draft put a record per declaration and a record per name in recordstore: about 1.5 million records for Mathlib. recordstore writes one blob per record and one per trie node, so that is about 1.6 million chunks, which needs a postage batch of depth 22. At the price seen on Swarm in late 2026 such a batch costs about 550 xBZZ a year. The two sorted tables hold the same information in about 25,000 chunks: 15,000 to 18,000 for `addresses` at 80 to 100 bytes a row, and some 10,000 for `names` if a name averages fifty bytes. S2 gives the real sizes and S4 measures both forms, the small one first.
+**Why the listing is not in recordstore.** The first draft put a record per declaration and a record per name in recordstore: about 1.5 million records for Mathlib. recordstore writes one blob per record and one per trie node, so that is about 1.6 million chunks, which needs a postage batch of depth 22. At the price seen on Swarm in late 2026 such a batch costs about 550 xBZZ a year. The two sorted tables hold the same information in about 25,000 chunks: 15,000 to 18,000 for `addresses` at 80 to 100 bytes a row, and some 10,000 for `names` if a name averages fifty bytes. S2 measured the names: 43 bytes on average, 31.8 MB together. S4 measures both forms, the small one first.
 
 **Finding an index.** An index is named by its owner address and topic. A name-service record may point at one, since both ENS and the Gwei Name Service can carry a Swarm content hash. That is a convenience for readers and adds no trust.
 
@@ -151,6 +151,7 @@ Rules for it:
 - The `statement` line carries the provenance. For `given` it reads `none: address given by you`. For `index` it reads `none: address taken from the index by name, not checked against a statement`.
 - A rejection prints `rejected` and the verifier's reason from stderr. Neither a rejection nor anything below is ever shown as a failure of the theorem.
 - `no result` covers everything else, with the cause: no claim found, a fetch that failed, a hash mismatch, a timeout, a missing binary, verifier keys that do not match the claim's, or a claim that does not start from the empty tree.
+- An inductive type, a constructor or a recursor is confirmed only with the user's Lean export (`vlean verify --export`). Asked by address alone, the verifier refuses with exit code 1. The report then says `no result: this kind of declaration needs your export`, never `rejected`. These kinds are 3.3% of Mathlib's leaves (S2).
 - Exit codes: 0 accepted unconditionally, 1 rejected by the verifier, 2 no result.
 
 **When the address is not found.** If the name is in some publication under another address, say so, with that publication's `origin` beside what the user's project pins:
@@ -176,28 +177,28 @@ A writer holds the index feed's key and a postage batch.
 
 ## 8. Opening without the library
 
-For a declaration with no cached claim, the reader must today pull the publication and open it. The published claim shows what a cheaper route can use: of its 446,898 bytes, 445,313 are the proof, which every claim of that publication repeats, and the opening itself is 1,125 bytes (VLEAN §7).
+For a declaration with no cached claim, the reader must today pull the publication and open it. S2 measured that for Mathlib: 142 MB to fetch, 375 MB unpacked, then 14 s and 659 MiB for `vlean open` on a laptop. The claim that comes out shows what a cheaper route can use: of its 575,911 bytes, 573,546 are the proof line, which every claim of that publication repeats, and the opening itself is 1,907 bytes. The published Riemann hypothesis claim has the same shape with a smaller proof line: 445,314 of 446,898 bytes (VLEAN §7).
 
 Four ways, the cheapest to try first. D9 chooses after S6.
 
-- **(a) Aligned claims, made on demand.** A claim whose opening line is padded with JSON whitespace so that the proof line starts on a 4,096-byte boundary. Swarm then stores the proof's chunks once for the whole publication, and each further claim costs two new chunks: its first and its root. The file is still a complete claim that the stock verifier reads, it has its own reference, and one GET fetches it. VLean's format allows free whitespace inside a line. S6 tests that padding is accepted, and S3 that the shared chunks are not charged twice.
-- **(b) An opening table.** Every opening made ahead of time, in one sorted file. A reader fetches one row and the proof and assembles a claim. About 1.5 GB for Mathlib.
-- **(c) A digest tree.** The digest of every node of the publication's tree, stored once, as `vlean inspect --json` prints them at full depth: about 50 MB for Mathlib. A reader takes the leaf's own fields from the publication by a range read, takes the sibling digests along its path from the tree file, and writes the opening line itself. This covers every declaration for the price of one small file. It is how transparency logs serve inclusion proofs from static files. It also asks the most of us: we would compose an opening from parts instead of copying one. S6 tests whether such a claim is accepted.
+- **(a) Aligned claims, made on demand.** A claim whose opening line is padded with JSON whitespace so that the proof line starts on a 4,096-byte boundary. Swarm then stores the proof's chunks once for the whole publication, and each further claim costs two new chunks, its first and its root, or three when the proof is longer than 127 chunks and a node of the claim's own sits between them. Mathlib's proof line is 141 chunks, so three (S2). The file is still a complete claim that the stock verifier reads, it has its own reference, and one GET fetches it. VLean's format allows free whitespace inside a line, and S1 saw the stock verifier accept one padded claim. S6 tests padding properly, and S3 that the shared chunks are not charged twice.
+- **(b) An opening table.** Every opening made ahead of time, in one sorted file. A reader fetches one row and the proof and assembles a claim. 1.40 GB for Mathlib (S2).
+- **(c) A digest tree.** The digest of every node of the publication's tree, stored once. `vlean inspect --json` prints them at full depth in 33 s: 47 MB for Mathlib as bare digests (S2). A reader takes the leaf's own fields from the publication by a range read, takes the sibling digests along its path from the tree file, and writes the opening line itself. This covers every declaration for the price of one small file. It is how transparency logs serve inclusion proofs from static files. It also asks the most of us: we would compose an opening from parts instead of copying one. S2 found the paths composed this way equal to those `vlean open` writes, for 11,111 leaves. S6 tests whether the whole claim is accepted.
 - **(d) Upstream's own index.** vlean#94 gives VLean exactly this structure as a local cache: the digests of a base's tree and the record of each name, 86 MB for Mathlib. If it became a documented file that `vlean open` could read by range from a URL, quoderat would only have to host it. The issue asks.
 
 What each costs, in chunks and in the smallest batch that holds it at swarmfs's default overflow risk of 1%, computed offline with swarmfs 0.16.0 at redundancy level 0:
 
 | Stored | Chunks | Batch depth | xBZZ a year | xBZZ a month |
 |---|---|---|---|---|
-| (a) for the first set of claims (D16), with the publications listed by upstream's URL | 330 | 17 | 17 | 1.4 |
-| Both publications as published | 37,000 | 19 | 69 | 5.7 |
-| The same with the two tables of §5 | 65,000 | 20 | 138 | 11.5 |
-| The same with (c) and the Mathlib publication uncompressed | 176,000 | 20 | 138 | 11.5 |
-| (b) | 364,000 | 21 | 276 | 23 |
-| (a) for every declaration | 1,480,000 | 22 | 551 | 46 |
+| (a) for the first set of claims (D16), with the publications listed by upstream's URL | 577 | 17 | 17 | 1.4 |
+| Both publications as published | 36,814 | 19 | 69 | 5.7 |
+| The same with the two tables of §5 | 64,000 | 20 | 138 | 11.5 |
+| The same with (c) and the Mathlib publication uncompressed | 168,000 | 20 | 138 | 11.5 |
+| (b) | 345,000 | 21 | 276 | 23 |
+| (a) for every declaration | 2,218,000 | 23 | 1,102 | 92 |
 | The first draft's index, a record per declaration and per name | 1,630,000 | 22 | 551 | 46 |
 
-Three of these inputs are guesses until S2: the uncompressed size of Mathlib's publication (taken as 400 MB), the length of names, and the row layouts. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. It moves: on 2026-12-31 a node reported 164,104 PLUR per chunk per block, which is 2.8 × 10⁹ a day and would make every xBZZ figure here about a fifth lower. Take the chunks and the depths as the result and the xBZZ columns as one season's rate. S0 asked the network again that afternoon and got 163,677: the same chunks and depths, and 13.5, 54, 108, 217 and 433 xBZZ a year for depths 17, 19, 20, 21 and 22 ([spikes/s0/RESULTS.md](../spikes/s0/RESULTS.md)). S3 asks once more.
+S2 measured the publications, the digests, the openings and the length of names ([spikes/s2/RESULTS.md](../spikes/s2/RESULTS.md)). The row layouts of the two tables are still guesses, until S4. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. It moves: on 2026-12-31 a node reported 164,104 PLUR per chunk per block, which is 2.8 × 10⁹ a day and would make every xBZZ figure here about a fifth lower. Take the chunks and the depths as the result and the xBZZ columns as one season's rate. S0 asked the network again that afternoon and got 163,677: the same chunks and depths, and 13.5, 54, 108, 217 and 433 xBZZ a year for depths 17, 19, 20, 21 and 22 ([spikes/s0/RESULTS.md](../spikes/s0/RESULTS.md)). S3 asks once more.
 
 Each step of depth doubles the price. One batch of depth 20 holds everything needed to serve a claim for any Mathlib declaration. No form that stores a claim or a record per declaration fits below depth 22.
 

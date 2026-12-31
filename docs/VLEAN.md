@@ -1,6 +1,6 @@
 # VLean: the facts this design rests on
 
-Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Most of this was read, not run.** On 2026-12-31 spike S1 built `vlean` at `47a8e7a` and ran its verifier, its hash and its comparator on the published claim ([results](../spikes/s1/RESULTS.md)). What it confirmed or corrected is marked *(S1)* below. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
+Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Most of this was read, not run.** On 2026-12-31 spike S1 built `vlean` at `47a8e7a` and ran its verifier, its hash and its comparator on the published claim ([results](../spikes/s1/RESULTS.md)), and spike S2 ran `open` and `inspect` on both publications ([results](../spikes/s2/RESULTS.md)). What they confirmed or corrected is marked *(S1)* or *(S2)* below. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
 
 Two kinds of statement are marked apart from the rest:
 
@@ -66,6 +66,9 @@ Publication (`.vlean`), claim (`.vclaim`) and declaration list (`.vlist`) share 
 - A **claim** is a header, one or more openings with their sets, then the proof. The proof bytes are the publication's. From `E`, a claim needs only this file and the verifier's embedded keys.
 - A **list** is trusted data with no proof.
 - `decl` holds the two hash preimages of the leaf, for address and for info, and the reader recomputes both digests from them. A `path` is a list of steps, each a direction (0 or 1) and a sibling digest.
+- Each preimage is a number, a list of small numbers and a list of digests. The first number of the first preimage sorts the leaves by kind: theorems, definitions, inductive types with their constructors and recursors, and axioms each have their own *(S2)*.
+- A `node` line is 13 bytes and holds no digest. A publication carries its leaves and the order of the joins, and the reader recomputes every digest above a leaf. `vlean inspect` prints them *(S2)*.
+- An opening is the leaf's line without `name`, with `path` added and `set` renumbered for the claim. A step of the path is 71 bytes. The set and the proof line are the publication's *(S2)*.
 - **JSON whitespace and field order are free**: digests commit to parsed values. Everything else is strict. Unknown versions, kinds, records or fields, unused or duplicate sets, non-canonical digests, blank lines, a byte order mark, CR before LF and trailing data are all rejected.
 - The display name "is a lookup hint" in their words and proves nothing about identity. One displayed name can stand for several exact names: `a.1` can mean three (vlean#93).
 
@@ -79,12 +82,12 @@ From DESIGN §10.10 ("Command line"). All commands accept `--json`.
 
 | Command | Use to us |
 |---|---|
-| `vlean open PUB SELECTOR... -o CLAIM [--base FILE]...` | extract openings; a selector is a display name, `address=H` or `core=H`; several selectors give one claim with several openings; a name that matches more than one core in a layer is refused until the core is given |
-| `vlean verify CLAIM --address H... (--no-axioms \| --allow-axiom H... \| --allow-any-axioms) [--initial FILE] [--export FILE] [--base FILE]... [--allow-unresolved-initial]` | check a claim; `--initial` is needed when the before root is not `E`; an inductive type, constructor or recursor also needs `--export`; with `--allow-any-axioms` any axioms are accepted and only reported *(S1)* |
+| `vlean open PUB SELECTOR... -o CLAIM [--base FILE]...` | extract openings; a selector is a display name, `address=H` or `core=H`; several selectors give one claim with several openings; a name that matches more than one core in a layer is refused until the core is given; a name that the top layer and the base both have gives the top layer's leaf, with no word of the other; a leaf of the base needs `--base`, a leaf of the top layer does not *(S2)* |
+| `vlean verify CLAIM --address H... (--no-axioms \| --allow-axiom H... \| --allow-any-axioms) [--initial FILE] [--export FILE] [--base FILE]... [--allow-unresolved-initial]` | check a claim; `--initial` is needed when the before root is not `E`; an inductive type, constructor or recursor also needs `--export`; with `--allow-any-axioms` any axioms are accepted and only reported *(S1)*; `proven` lists every opening of the claim, whichever addresses were asked for; an inductive member asked for without `--export` is refused with exit code 1 *(S2)* |
 | `vlean verify CLAIM --strict-publication PUB --export FILE …` | also audits the whole publication against the user's export; needs the before root to be `E` |
 | `vlean hash NAME (--export FILE \| --module MOD [--project DIR])` | compute an address from a statement; `--json` gives `kind`, `address`, `info`, `axioms` and `core`, the last two null when the proof is not in the export; `--module` runs `lake build` and the toolchain's `leanexport` in the project. For a theorem stated with `sorry`, `axioms` includes the address of `sorryAx` and `core` is the placeholder's: only `address` and `info` describe the statement *(S1)* |
 | `vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE]` | builds the challenge module, derives the theorem's address and info and the permitted axioms' addresses from it, verifies the claim from `E` and enforces the axiom list on every opening; the config has the shape of the Lean FRO's Comparator; its `--json` output is the verdict only |
-| `vlean inspect FILE [--depth N] [--full] [--json] [--base FILE]...` | the tree: path, root digest, declaration count, height and first and last name of each node down to depth N; does not authenticate the proof |
+| `vlean inspect FILE [--depth N] [--full] [--json] [--base FILE]...` | the tree: path, root digest, declaration count, height and first and last name of each node down to depth N; does not authenticate the proof; `--depth` shortens the output and not the work; a publication with a base needs `--base`; a leaf is known there by its place and name, not by its address *(S2)* |
 | `vlean prove`, `plan`, `aggregate`, `rearrange` | proving side; not used by quoderat |
 
 Exit codes: 0 success, 1 rejected input or failed check, 2 bad invocation. A failed verification prints only the rejected verdict on stdout, `{"result":"rejected"}`, and the reason as one line of free text on stderr. `vlean comparator` also exits 1 with `rejected` when the project fails to build *(S1)*.
@@ -133,6 +136,16 @@ Identifiers, as read:
 - The example project pins `leanprover/lean4:v4.36.0` and Mathlib at `v4.36.0`, which its manifest resolves to `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`.
 - The verifying keys the verifier embeds are `crates/vlean-join/src/verifying_keys.bin`: 1,100,830 bytes, SHA-256 `06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476`. This is a candidate name for a verifier build (D6). Beside it, `crates/vlean-join/tests/join/tests/production_key_pins.json` holds the pins of the four keys as text. It has not changed since `02db6c89` (2026-12-25), 353 commits before `47a8e7a`: many commits share one set of keys *(S1)*.
 
+**Measured in S2** at `47a8e7a`, on a laptop ([results](../spikes/s2/RESULTS.md)):
+
+- `Mathlib.vlean` is 374,578,817 bytes unpacked, in 1,478,914 lines: 739,452 leaves, 739,451 nodes, 9 sets, the header and a proof line of 573,546 bytes. Leaf lines are 97% of the file, 493 bytes each on average.
+- `riemannHypothesis.vlean` is 19,257,085 bytes unpacked (SHA-256 `86ce4a390b08d61ab0f26b333466133fec4d5d3cf21f42723446c5900568a253`): one `base` record naming Mathlib's root, 8 sets, 38,906 leaves and a proof line of 445,314 bytes. **The proof line of the joined publication is smaller than Mathlib's own.**
+- Leaves of Mathlib's tree sit 9 to 22 steps below its root, 21 at the median. The tree is not balanced. Under the joined root, Mathlib's tree is the left child and its leaves are one step deeper.
+- In Mathlib's publication every display name and every address is on one leaf. Its nine axiom sets use four axiom addresses: the standard three and `sorryAx`, which only its own leaf rests on. Under the joined root, 1,114 names have two leaves with two addresses, one in each layer.
+- `vlean open` for one Mathlib declaration: 14 s, 659 MiB, a claim of 575,911 bytes with an opening of 1,907. Each further selector in the same call: 12.5 ms and about 1,900 bytes. The claim opened for `riemannHypothesis` from its publication is the published claim, byte for byte, in 0.75 s.
+- `vlean inspect Mathlib.vlean --json`: 33 s, 1.17 GiB, 370 MB of JSON for 1,478,903 nodes. The digests alone are 47 MB.
+- 24,454 of Mathlib's leaves, 3.3%, are inductive types, constructors or recursors.
+
 Other figures (gpu): the two runs cost about $2.30 of GPU time; a CPU aggregation joining the two publications took 37.11 s; the CPU CLI accepted 17 Mathlib addresses under strict publication checking in 943.63 s. The README says both examples run on a CPU.
 
 Their figures for the verifier (vlean#90, merged before `5be3cca`): `vlean verify` on the Riemann hypothesis claim takes 0.02 s and 10 MB now that the keys are embedded, where it took 5.8 s and 725 MB. Ours agree: 0.03 s and 10,372 kB of resident memory at `47a8e7a`, and 5.3 s and 724,960 kB with a binary from before the keys were embedded *(S1)*. Hashing the statement takes 1.1 s. The statement's address depends on 4,535 declarations, an export of 11 MB without proofs, against 352 MB for the full export (leap-notes, `plan.md`).
@@ -170,9 +183,9 @@ All of this is from open pull requests and branch notes read on 2026-12-31. Trea
 
 What follows for quoderat: the gap it fills is one upstream names; a lookup by address becomes a build-time need once claims are dependencies; formats, keys and addresses will all change within weeks, so records must name their versions and VLean's bytes must stay opaque to us; and an address means little without the toolchain and library revision it came from.
 
-## 11. Not yet known (S1, S2)
+## 11. Not yet known
 
-- The uncompressed size of `Mathlib.vlean`, its record counts, and how deep its leaves sit.
-- Time and memory for `vlean open` on one, ten and a thousand selectors, at `main` and with vlean#94.
-- Whether a claim assembled outside `vlean open` is accepted, with padding, and with a path taken from `vlean inspect` (S6).
+- Time and memory for `vlean open` with vlean#94, which has not merged.
+- Whether a claim assembled outside `vlean open` is accepted, with padding, and with a path taken from `vlean inspect` (S6). S1 saw one padded claim accepted, and S2 saw the paths agree.
+- What `vlean verify --export` needs to confirm an inductive type, constructor or recursor.
 - Which Mathlib commit the published proof was made from.

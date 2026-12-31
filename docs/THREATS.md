@@ -88,6 +88,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 **Defence.** Every publication record carries its `origin`. On a miss, the resolver looks the name up and prints both origins side by side (DESIGN §6). It never prints a miss as a verdict.
 **Residual.** The `origin` is the publisher's word. Naming the definition that differs waits for the statement store of DESIGN §9.
 **Observed (S1, 2026-12-31).** The example's own `Challenge.lean`, built under Lean 4.37.1 and Mathlib `v4.37.1`, has the address `301a57de…2416d6` and not the published `3ce705e0…fb3891d`. `vlean hash` gives no warning, and `vlean comparator` with the published claim answers `rejected`. So the stock tools show this miss as a rejection, and the resolver must look up the address before it runs the comparator.
+**Observed (S2, 2026-12-31).** The two builds also meet under one root. The Riemann hypothesis publication was built at another Mathlib revision than its Mathlib base, and 1,114 display names are in both layers with another address in each. `vlean open` by such a name returns the top layer's leaf and does not mention the other. A lookup by name must show every address the name has.
 
 ## T16 — The statement's project is code
 **How.** `quoderat check --module … --project DIR` has `vlean` build the project with Lake. A Lean build runs the project's build script and its metaprograms with the user's privileges, and VLean says it uses no sandbox for this.

@@ -73,11 +73,13 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Starting point.** DESIGN §4 and §5: a small catalogue in recordstore, and per publication two sorted tables read by range. Range reads need the uncompressed publication.
 **Why the starting point moved.** recordstore writes one blob per record and one per trie node. A record per declaration and a record per name is about 1.6 million chunks for Mathlib, a batch of depth 22, about 550 xBZZ a year at the late-2026 price. The same listing as two sorted files is about 25,000 chunks. Computed offline with swarmfs 0.16.0 from guessed row sizes; S4 measures both.
 **Also proposed.** Keys carry the hash version (`vlean/h6/…`), since vlean#97 may change what an address is. A claim entry lists its axiom addresses, and our own hash of an axiom set is dropped. A publication record carries an `origin`: what its publisher says it was built from.
+**S2 (2026-12-31, [results](../spikes/s2/RESULTS.md)).** Mathlib's publication is 142,295,658 bytes as published (35,017 chunks) and 374,578,817 unpacked (92,172 chunks, which alone needs depth 20). It has 739,452 leaves with as many distinct names and addresses. Names average 43 bytes. Under the root of the Riemann hypothesis publication 1,114 names have two addresses, one in each layer, so a `names` row leads to a list. Still open: both forms or one, and the row layouts (S3, S4).
 
 ## D9 — Opening without the library
 **Status:** open (S6) (*revised 2026-12-31*)
 **Options.** (a) whole claims padded so that Swarm stores the proof once, made on demand; (b) an opening table we build with the stock tool; (c) a digest tree, from which a reader composes an opening; (d) VLean's own index, made readable by range, if upstream agrees; (e) none, and uncached theorems cost a publication download.
 **Leaning.** (a) for a chosen set in Phase 1. (c) or (d) for all of Mathlib in Phase 2, with (b) as the fallback. DESIGN §8 has the cost of each.
+**S2 (2026-12-31, [results](../spikes/s2/RESULTS.md)).** Without any of these, a claim costs the 142 MB download, 14 s and 659 MiB. (a): a padded claim of Mathlib's own publication has three chunks of its own, not two, because that proof line is 141 chunks. (b) is 1.40 GB, 345,089 chunks, depth 21. (c): stock `vlean inspect --json` gives every digest in 33 s, 47 MB as bare digests, 11,646 chunks, and the paths composed from them equal `vlean open`'s for 11,111 sampled leaves. Whether a claim composed that way is accepted is S6's question.
 **Decides.** What Phase 1 stores and the content of Phase 2.
 
 ## D10 — The public mirror
