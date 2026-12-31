@@ -1,6 +1,6 @@
 # quoderat: design
 
-Status: design draft, revised 2026-12-31 after a second reading of VLean, of its open pull requests and of Leap's. Nothing implemented. Phase 0's spikes have since measured much of it with VLean's tools and on Swarm, and the text says where (S1, S2, S6, S3). The table layouts of §5 are estimates until S4 measures them. Open choices are in [DECISIONS.md](DECISIONS.md), and the experiments that close them in [SPIKES.md](SPIKES.md). The VLean facts used here are in [VLEAN.md](VLEAN.md). Where the project sits among other work is in [CONTEXT.md](CONTEXT.md).
+Status: design draft, revised 2026-12-31 after a second reading of VLean, of its open pull requests and of Leap's. Nothing implemented. Phase 0's spikes have since measured much of it with VLean's tools and on Swarm, and the text says where (S1, S2, S6, S3, S4). Open choices are in [DECISIONS.md](DECISIONS.md), and the experiments that close them in [SPIKES.md](SPIKES.md). The VLean facts used here are in [VLEAN.md](VLEAN.md). Where the project sits among other work is in [CONTEXT.md](CONTEXT.md).
 
 ## 1. Purpose and non-goals
 
@@ -87,29 +87,34 @@ The index has two parts, because its contents are of two kinds.
 |---|---|
 | `meta/schema` | schema version |
 | `vlean/keys/<keys>` | commits that carry these keys, the Lean versions they serve, one small claim known to verify under them (a probe, D6), and any advisory against them (THREATS T5) |
-| `vlean/h6/pub/<after>` | `before`, `base` (a root or null), `sources`, `bytes`, `chunks`, `sha256`, `encoding`, `redundancy`, `keys`, `wire`, `decls` (count), `origin`, `proof`, `tables`, `added` |
-| `vlean/h6/claim/<address>` | a list of entries: `ref`, `bytes`, `sha256`, `before`, `after`, `keys`, `wire`, `info`, `axioms`, `added` |
+| `vlean/h6/pub/<after>` | `before`, `base` (a root or null), `sources`, `bytes`, `chunks`, `sha256`, `encoding`, `redundancy`, `keys`, `wire`, `decls` (count), `origin`, `proof`, `ends`, `tables`, `added` |
 
-`origin` is what the publisher says the declarations were built from: the Lean version, the toolchain, each package with its revision, and the SHA-256 of the export if known. It is a hint for rebuilding addresses and proves nothing. `proof` is the publication's proof line stored once on its own. `tables` names the files below. An entry's `axioms` are the addresses themselves, so the resolver can pick the entry that fits what the user allows; the first draft's own hash of an axiom set is gone.
+`origin` is what the publisher says the declarations were built from: the Lean version, the toolchain, each package with its revision, and the SHA-256 of the export if known. It is a hint for rebuilding addresses and proves nothing. `proof` is the publication's proof line stored once on its own. `ends` is a small file with its header and set lines, which a composed claim needs (§8). `tables` names the files below, each with its reference, length and SHA-256, and for a sorted table its `rows`, `span` and `reach`.
+
+S4 measured this catalogue with a record for each claim as well, and moved the claims out ([spikes/s4/RESULTS.md](../spikes/s4/RESULTS.md)). recordstore writes 2.4 blobs a record and sends each small blob as three chunks. A catalogue of 109 claims took 814 stamps, more than the 577 chunks of the claims, and reading one record took eight fetches in a row, 2 s through a gateway. So recordstore holds the head only: a handful of records. D8 is Peter's to close.
 
 **The tables** are large and never change: one set per publication, built once by the mirror from the publication and named in its catalogue record with length and SHA-256.
 
 | Table | Rows | Read by |
 |---|---|---|
-| `addresses` | one per leaf, fixed width, sorted by address: address, info digest, leaf number, axiom-set number, and the byte offset of the leaf's line in the uncompressed publication | one or two range reads: addresses are hashes, so a row's place can be estimated from its value |
-| `names` | display name and leaf number, sorted by name | a binary search by range read, under a small sparse top |
+| `addresses` | one per leaf, 19 bytes, sorted: the first 8 bytes of the address, then the offset and length of the leaf's line in the uncompressed publication and the leaf's place in the tree | one range read of 32 KB around the row's estimated place |
+| `names` | the same row, keyed by the first 8 bytes of SHA-256 of the display name | one range read of 38 KB |
+| `claims` | one per stored claim, 76 bytes, sorted: the first 8 bytes of the address, the claim's reference, its SHA-256 and its length | read whole while small, by one range read later; rewritten when claims are added |
 | `tree` | the digest of every node of the publication's tree (Phase 2, §8) | a few range reads along a path |
 
-S4 settles the row layouts. Names are lookup hints, and one display name can stand for several declarations. S2 saw it under one root: 1,114 display names of the Riemann hypothesis publication are also in its Mathlib base, each with another address there, and `vlean open` by name returns the top layer's leaf without a word. So a `names` row leads to every leaf of that name, and the resolver lists them all.
+**One read finds a row** (S4). A row's place is near `key / span × rows`, and the reader fetches the rows within `reach` of it in one request. If the key is not among them, the table does not have it. The writer measures `span` and `reach` when it builds the table. It must: VLean's addresses do not use the whole range of 256-bit values, since every four-byte group stays below `0x78000001`, and an estimate that assumed otherwise found nothing. For Mathlib `reach` is 843 rows for `addresses` and 1,005 for `names`. Cold, such a read took 0.2 s through a gateway and 1.1 s through a light node at home. The 8-byte key is a lookup key and proves nothing: the reader confirms the address and the name from the leaf's line.
+
+Names are lookup hints, and one display name can stand for several declarations. S2 saw it under one root: 1,114 display names of the Riemann hypothesis publication are also in its Mathlib base, each with another address there, and `vlean open` by name returns the top layer's leaf without a word. So a `names` row leads to every leaf of that name, and the resolver lists them all.
 
 Properties this gives:
 
 - **One root names a version of the catalogue**, and recordstore proves inclusion and absence against it.
 - **Entries only accumulate.** A record is a hint that some bytes exist. Two indexes merge by union, and a conflict costs nothing, because every hint is checked downstream.
 - **Anyone can run one.** An index is a feed with an owner. A reader may follow several. Replacing the operator changes nothing about what is trusted.
-- **It can be read without our code.** A lookup is a feed read and a handful of HTTP range requests against a Bee node or a gateway. Any language can do that in a page of code (D17).
+- **It can be read without our code.** A lookup is a handful of HTTP range requests against a Bee node or a gateway. Any language can do that in a page of code (D17). Reading the head needs recordstore's trie, a few fetches.
+- **A reader keeps the last root it resolved.** Resolving the feed took 3 to 6 s in S4, because finding the newest update means asking for the one after it. So a reader uses the root it has and asks the feed in the background, or when a lookup misses.
 
-**Why the listing is not in recordstore.** The first draft put a record per declaration and a record per name in recordstore: about 1.5 million records for Mathlib. recordstore writes one blob per record and one per trie node, so that is about 1.6 million chunks, which needs a postage batch of depth 22. At the price seen on Swarm in late 2026 such a batch costs about 550 xBZZ a year. The two sorted tables hold the same information in about 25,000 chunks: 15,000 to 18,000 for `addresses` at 80 to 100 bytes a row, and some 10,000 for `names` if a name averages fifty bytes. S2 measured the names: 43 bytes on average, 31.8 MB together. S4 measures both forms, the small one first.
+**Why the listing is not in recordstore.** The first draft put a record per declaration and a record per name in recordstore: about 1.5 million records for Mathlib. S4 built that form at 10,000 and at 100,000 declarations and scaled it: 3.6 million blobs, and 10.8 million stamps as recordstore uploads them, which needs a postage batch of depth 24. The two sorted tables hold the same information in 6,918 chunks.
 
 **Finding an index.** An index is named by its owner address and topic. A name-service record may point at one, since both ENS and the Gwei Name Service can carry a Swarm content hash. That is a convenience for readers and adds no trust.
 
@@ -192,13 +197,13 @@ What each costs, in chunks and in the smallest batch that holds it at swarmfs's 
 |---|---|---|---|---|
 | (a) for the first set of claims (D16), with the publications listed by upstream's URL | 577 | 17 | 17 | 1.4 |
 | Both publications as published | 36,814 | 19 | 69 | 5.7 |
-| The same with the two tables of §5 | 64,000 | 20 | 138 | 11.5 |
-| The same with (c) and the Mathlib publication uncompressed | 168,000 | 20 | 138 | 11.5 |
+| The same with the two tables of §5, as S4 measured them | 44,100 | 19 | 69 | 5.7 |
+| The same with (c) and the Mathlib publication uncompressed | 148,500 | 20 | 138 | 11.5 |
 | (b) | 345,000 | 21 | 276 | 23 |
 | (a) for every declaration | 2,218,000 | 23 | 1,102 | 92 |
-| The first draft's index, a record per declaration and per name | 1,630,000 | 22 | 551 | 46 |
+| The first draft's index, a record per declaration and per name, as recordstore uploads it (S4) | 10,836,000 | 24 | 2,208 | 184 |
 
-S2 measured the publications, the digests, the openings and the length of names ([spikes/s2/RESULTS.md](../spikes/s2/RESULTS.md)). The row layouts of the two tables are still guesses, until S4. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. It moves: on 2026-12-31 a node reported 164,104 PLUR per chunk per block, which is 2.8 × 10⁹ a day and would make every xBZZ figure here about a fifth lower. Take the chunks and the depths as the result and the xBZZ columns as one season's rate. S0 asked the network again that afternoon and got 163,677: the same chunks and depths, and 13.5, 54, 108, 217 and 433 xBZZ a year for depths 17, 19, 20, 21 and 22 ([spikes/s0/RESULTS.md](../spikes/s0/RESULTS.md)). S3 asked once more and got 163,415: 13.5, 54 and 108 xBZZ a year for the first set, the two publications, and everything for every declaration ([spikes/s3/RESULTS.md](../spikes/s3/RESULTS.md)).
+S2 measured the publications, the digests, the openings and the length of names ([spikes/s2/RESULTS.md](../spikes/s2/RESULTS.md)). S4 measured the tables: 3,459 chunks each for Mathlib. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. It moves: on 2026-12-31 a node reported 164,104 PLUR per chunk per block, which is 2.8 × 10⁹ a day and would make every xBZZ figure here about a fifth lower. Take the chunks and the depths as the result and the xBZZ columns as one season's rate. S0 asked the network again that afternoon and got 163,677: the same chunks and depths, and 13.5, 54, 108, 217 and 433 xBZZ a year for depths 17, 19, 20, 21 and 22 ([spikes/s0/RESULTS.md](../spikes/s0/RESULTS.md)). S3 asked once more and got 163,415: 13.5, 54 and 108 xBZZ a year for the first set, the two publications, and everything for every declaration ([spikes/s3/RESULTS.md](../spikes/s3/RESULTS.md)).
 
 Each step of depth doubles the price. One batch of depth 20 holds everything needed to serve a claim for any Mathlib declaration. No form that stores a claim or a record per declaration fits below depth 22.
 
@@ -263,7 +268,7 @@ A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom
 | What does opening one theorem cost today, and how deep do leaves sit? | S2 | D8, D9 |
 | Is a claim we assemble accepted: copied, padded, and composed from tree digests? | S6, 2026-12-31: yes to all three; composed claims are byte for byte `vlean open`'s | D9 |
 | Do the files survive a Swarm round trip with a predictable reference, are shared chunks charged once, and at what price? | S3, 2026-12-31, with stand-in bytes on mainnet: yes, yes, and 13.5 to 108 xBZZ a year by what is stored | D7, D10 |
-| Can two sorted files serve cold lookups in one or two range reads? | S4 | D8 |
+| Can two sorted files serve cold lookups in one or two range reads? | S4, 2026-12-31: yes, in one read of 32 to 38 KB; the catalogue is the slow part | D8 |
 | How long from a name to an accepted claim? | S5 | Phase 0 gate |
 | May VLean's files be mirrored publicly? | the licence merged on 2026-12-31; the example files are asked about in vlean#101 | D4 |
 | What will upstream ship for distribution, and would it take a resolver? | the VLean issue | D13, D5 |

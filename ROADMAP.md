@@ -22,7 +22,7 @@ Spikes, in the order they run:
 - [x] S2 — anatomy of a publication: sizes, record counts, the cost of opening one theorem, listing every declaration, the digest tree ([results](spikes/s2/RESULTS.md), 2026-12-31: passed)
 - [x] S6 — path-only opening: is a claim we assemble accepted, when copied, when padded and when composed from tree digests? ([results](spikes/s6/RESULTS.md), 2026-12-31: passed, yes to all three)
 - [x] S3 — Swarm round trip of a publication and a claim: identical bytes, reference predictable offline, shared chunks charged once, time, postage ([results](spikes/s3/RESULTS.md), 2026-12-31: passed, with stand-in bytes on mainnet; a file of a publication's size was not uploaded)
-- [ ] S4 — the index: two sorted tables and a small catalogue, cold lookups from Swarm, against the first draft's form
+- [x] S4 — the index: two sorted tables and a small catalogue, cold lookups from Swarm, against the first draft's form ([results](spikes/s4/RESULTS.md), 2026-12-31: one read a lookup; claims should leave the catalogue; the bound on latency is Peter's to set)
 - [ ] S5 — end to end: from a name or a statement to an accepted claim on a machine with only `vlean` and a Bee node
 - [ ] `docs/results/phase0-<date>.md` summarising the `RESULTS.md` files
 

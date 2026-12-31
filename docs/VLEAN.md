@@ -185,6 +185,8 @@ All of this is from open pull requests and branch notes read on 2026-12-31. Trea
 
 What follows for quoderat: the gap it fills is one upstream names; a lookup by address becomes a build-time need once claims are dependencies; formats, keys and addresses will all change within weeks, so records must name their versions and VLean's bytes must stay opaque to us; and an address means little without the toolchain and library revision it came from.
 
+**Addresses do not use every value** *(S4)*. In all 739,452 leaves of Mathlib's publication, every group of four bytes of an address and of an info digest is below `0x78000001`. So the first byte never exceeds `0x77`. Anything that guesses a position from an address must scale by that, and should measure it from the data and not assume it.
+
 ## 11. Not yet known
 
 - Time and memory for `vlean open` with vlean#94, which has not merged.
