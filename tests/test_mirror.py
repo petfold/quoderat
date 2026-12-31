@@ -209,14 +209,17 @@ def test_bucket_fit():
 
 
 def test_push_sends_every_object_once_and_then_the_head(setup, tmp_path, fake, monkeypatch):
+    """The order of a push, with the libraries replaced. tests/test_push.py runs the real ones against a stand-in node."""
     import recordstore
     index = built(setup, tmp_path, fake)
     plan = mirror.plan_push(index)
-    sent = {"objects": [], "head": [], "feed": []}
+    key = "0x" + "A1" * 32
+    sent = []
 
     def upload(data, url, batch):
-        sent["objects"].append(swarm.split(data)[0])
-        return sent["objects"][-1]
+        assert (url, batch) == ("http://node", "the-batch")
+        sent.append(("file", swarm.split(data)[0]))
+        return sent[-1][1]
 
     class Bee:
         batch = "the-batch"
@@ -225,28 +228,44 @@ def test_push_sends_every_object_once_and_then_the_head(setup, tmp_path, fake, m
             assert (url, batch) == ("http://node", "auto")
 
         def put(self, data):
-            sent["head"].append(swarm.split(data)[0])
-            return sent["head"][-1]
+            sent.append(("head", swarm.split(data)[0]))
+            return sent[-1][1]
 
     class Pointer:
         owner = "ab" * 20
 
         def __init__(self, url, topic, signer, postage_batch_id):
-            sent["feed"].append((url, topic, signer, postage_batch_id))
+            sent.append(("pointer", url, topic, signer, postage_batch_id))
 
         def set(self, root):
-            sent["feed"].append(root)
+            sent.append(("feed", root))
 
     monkeypatch.setattr(swarm, "upload", upload)
     monkeypatch.setattr(recordstore, "BeeBytesStore", Bee)
     monkeypatch.setattr(recordstore, "SwarmFeedPointer", Pointer)
     said = []
-    owner = mirror.push(index, plan, "http://node", "secret-key", "a/topic", say=said.append)
+    owner = mirror.push(index, plan, "http://node", key, "a/topic", say=said.append)
     assert owner == "ab" * 20
-    assert sorted(sent["objects"]) == sorted(plan.objects) and sorted(sent["head"]) == sorted(r for r, _ in plan.head)
-    assert sent["feed"] == [("http://node", "a/topic", "secret-key", "the-batch"), plan.root]
-    assert "secret-key" not in " ".join(said)
+    assert sent[0] == ("pointer", "http://node", "a/topic", "a1" * 32, "the-batch")       # the key and the batch first
+    kinds = [item[0] for item in sent[1:]]
+    assert kinds == ["file"] * len(plan.objects) + ["head"] * len(plan.head) + ["feed"]    # the feed is moved last
+    assert sorted(ref for kind, ref in sent[1:] if kind == "file") == sorted(plan.objects)
+    assert sorted(ref for kind, ref in sent[1:] if kind == "head") == sorted(ref for ref, _ in plan.head)
+    assert sent[-1] == ("feed", plan.root)
+    assert "a1" * 32 not in " ".join(said).lower()
 
+    del sent[:]
     monkeypatch.setattr(swarm, "upload", lambda data, url, batch: "00" * 32)
-    with pytest.raises(MirrorProblem, match="went up as"):
-        mirror.push(index, plan, "http://node", "secret-key")
+    with pytest.raises(MirrorProblem, match="went up as") as stopped:
+        mirror.push(index, plan, "http://node", key)
+    assert "after 0 of 4 files" in str(stopped.value) and "the feed was not moved" in str(stopped.value)
+    assert [item[0] for item in sent] == ["pointer"]
+
+    class Leaky(Pointer):
+        def set(self, root):
+            raise RuntimeError(f"could not sign with {key}, that is {key[2:].lower()}")
+
+    monkeypatch.setattr(swarm, "upload", upload)
+    monkeypatch.setattr(recordstore, "SwarmFeedPointer", Leaky)
+    with pytest.raises(MirrorProblem, match="could not sign with <the key>, that is <the key>"):
+        mirror.push(index, plan, "http://node", key)

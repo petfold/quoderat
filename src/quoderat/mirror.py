@@ -270,23 +270,34 @@ def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: st
     """Upload what the plan lists and point the feed at the head. Spends postage on the node at `url`.
 
     Files go up as bare blobs at redundancy level 0, and each must come back under the reference computed
-    from its bytes (D7). The head's blobs go as recordstore sends them. Returns the feed's owner address.
+    from its bytes (D7). The head's blobs go as recordstore sends them. The feed is moved last, so a reader
+    sees the old index or the whole new one. Everything that can fail without spending is tried first: the
+    key, the signing library and the batch. Returns the feed's owner address.
     """
     from recordstore import BeeBytesStore, SwarmFeedPointer
 
-    for ref, (what, _) in plan.objects.items():
-        got = swarm.upload(index.blobs.read(ref, cap=plan.objects[ref][1]), url, batch)
-        if got != ref:
-            raise MirrorProblem(f"{what} went up as {got}, not {ref}")
-    say(f"uploaded {len(plan.objects)} objects")
-    bee = BeeBytesStore(url, batch)
-    store = index.records.blobs
-    for ref, _ in plan.head:
-        got = bee.put(store.get(ref))
-        if got != ref:
-            raise MirrorProblem(f"a blob of the head went up as {got}, not {ref}")
-    pointer = SwarmFeedPointer(url, topic, signer=signer, postage_batch_id=bee.batch)
-    pointer.set(plan.root)
+    key = signer.lower().removeprefix("0x")
+    if len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
+        raise MirrorProblem("the feed's key is not 32 bytes in hex")
+    sent = 0
+    try:
+        bee = BeeBytesStore(url, batch)
+        pointer = SwarmFeedPointer(url, topic, signer=key, postage_batch_id=bee.batch)
+        owner = pointer.owner
+        for ref, (what, size) in plan.objects.items():
+            got = swarm.upload(index.blobs.read(ref, cap=size), url, bee.batch)
+            if got != ref:
+                raise MirrorProblem(f"{what} went up as {got}, not {ref}")
+            sent += 1
+        say(f"uploaded {len(plan.objects)} objects")
+        store = index.records.blobs
+        for ref, _ in plan.head:
+            got = bee.put(store.get(ref))
+            if got != ref:
+                raise MirrorProblem(f"a blob of the head went up as {got}, not {ref}")
+        pointer.set(plan.root)
+    except Exception as e:
+        why = str(e).replace(signer, "<the key>").replace(key, "<the key>")
+        raise MirrorProblem(f"the push stopped after {sent} of {len(plan.objects)} files, and the feed was not moved: {why}") from None
     say(f"head {plan.root} published")
-    return pointer.owner
-
+    return owner

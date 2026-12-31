@@ -198,6 +198,145 @@ class Node:
         self.server.server_close()
 
 
+class Bee:
+    """A stand-in for a Bee node that also takes uploads, on the loopback. Nothing leaves the machine.
+
+    It answers the calls swarmfs and recordstore make when they write an index and follow it: /health, /stamps,
+    /bytes, /chunks, /soc and /feeds. A blob is kept under the reference swarmfs computes from its bytes and a
+    single-owner chunk under keccak256(identifier + owner), as on Swarm. It does not check signatures: the reader
+    does (PROTOCOL §2). `posts` lists every upload with the redundancy level and the batch it named.
+    """
+
+    BATCH = "5a" * 32
+
+    def __init__(self, lie=None):
+        import swarmfs
+        from swarmfs.bmt import keccak256
+        self.blobs, self.socs, self.posts, self.seen, self.unknown = {}, {}, [], [], []
+        self.lie = lie or (lambda ref: ref)
+        stamp = {"batchID": self.BATCH, "utilization": 0, "usable": True, "label": "stand-in", "depth": 20, "amount": "1000000000",
+                 "bucketDepth": 16, "blockNumber": 1, "immutableFlag": True, "exists": True, "batchTTL": 30 * 86400}
+        buckets = json.dumps({"depth": 20, "bucketDepth": 16, "bucketUpperBound": 16,
+                              "buckets": [{"bucketID": i, "collisions": 0} for i in range(1 << 16)]}).encode()
+        lock = threading.Lock()
+        node = self
+
+        def soc_address(owner: str, topic: str, index: int) -> str:
+            identifier = keccak256(bytes.fromhex(topic) + index.to_bytes(8, "big"))
+            return keccak256(identifier + bytes.fromhex(owner)).hex()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self, code, body=b"", headers=(), kind="application/octet-stream"):
+                if not isinstance(body, bytes):
+                    body, kind = json.dumps(body).encode(), "application/json"
+                self.send_response(code)
+                self.send_header("Content-Type", kind)
+                for name, value in headers:
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+
+            def body(self) -> bytes:
+                if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                    data = b""
+                    while True:
+                        size = int(self.rfile.readline().split(b";")[0], 16)
+                        data += self.rfile.read(size)
+                        self.rfile.readline()
+                        if not size:
+                            return data
+                return self.rfile.read(int(self.headers.get("Content-Length", 0)))
+
+            def do_GET(self):      # noqa: N802
+                path, _, query = self.path.partition("?")
+                parts = path.strip("/").split("/")
+                with lock:
+                    node.seen.append(self.path)
+                    if path == "/health":
+                        return self.answer(200, {"status": "ok", "version": "0.0.0-standin", "apiVersion": "9.3.0"})
+                    if path == "/stamps":
+                        return self.answer(200, {"stamps": [stamp]})
+                    if parts[0] == "stamps" and parts[1:2] == [node.BATCH]:
+                        return self.answer(200, buckets, kind="application/json") if parts[2:] == ["buckets"] else self.answer(200, stamp)
+                    if parts[0] == "bytes" and parts[1] in node.blobs:
+                        data = node.blobs[parts[1]]
+                        rng = self.headers.get("Range")
+                        if rng:
+                            first, last = rng.split("=")[1].split("-")
+                            data = data[int(first):int(last) + 1 if last else None]
+                        return self.answer(206 if rng else 200, data)
+                    if parts[0] == "chunks" and parts[1] in node.socs:
+                        return self.answer(200, node.socs[parts[1]])
+                    if parts[0] == "chunks" and len(node.blobs.get(parts[1], b"x" * 4097)) <= 4096:
+                        return self.answer(200, len(node.blobs[parts[1]]).to_bytes(8, "little") + node.blobs[parts[1]])
+                    if parts[0] == "feeds" and len(parts) == 3:
+                        last = -1
+                        while soc_address(parts[1], parts[2], last + 1) in node.socs:
+                            last += 1
+                        if last < 0:
+                            return self.answer(404, {"code": 404, "message": "lookup failed"})
+                        ref = node.socs[soc_address(parts[1], parts[2], last)][32 + 65 + 8 + 8:].hex()
+                        return self.answer(200, node.blobs.get(ref, b""), [("Swarm-Feed-Index", f"{last:016x}"),
+                                                                           ("Swarm-Feed-Index-Next", f"{last + 1:016x}")])
+                    return self.answer(404, {"code": 404, "message": "Not Found"})
+
+            do_HEAD = do_GET       # noqa: N815
+
+            def do_POST(self):     # noqa: N802
+                path, _, query = self.path.partition("?")
+                parts = path.strip("/").split("/")
+                data = self.body()
+                batch = self.headers.get("swarm-postage-batch-id")
+                with lock:
+                    if batch != node.BATCH:
+                        node.unknown.append((self.path, batch))
+                        return self.answer(404, {"code": 404, "message": "batch with id not found"})
+                    post = {"path": path, "bytes": len(data), "batch": batch, "level": self.headers.get("swarm-redundancy-level")}
+                    if path == "/bytes":
+                        ref = swarmfs.content_address(data).hex()
+                        node.blobs[ref] = data
+                        node.posts.append(dict(post, ref=ref))
+                        return self.answer(201, {"reference": node.lie(ref)})
+                    if parts[0] == "soc" and len(parts) == 3:
+                        owner, identifier = parts[1], parts[2]
+                        signature = query.split("sig=")[1].split("&")[0]
+                        ref = keccak256(bytes.fromhex(identifier) + bytes.fromhex(owner)).hex()
+                        node.socs[ref] = bytes.fromhex(identifier) + bytes.fromhex(signature) + data
+                        node.posts.append(dict(post, ref=ref))
+                        return self.answer(201, {"reference": ref})
+                    node.unknown.append((self.path, batch))
+                    return self.answer(404, {"code": 404, "message": "Not Found"})
+
+            def log_message(self, *a):
+                pass
+
+        class Server(http.server.ThreadingHTTPServer):
+            daemon_threads = True
+
+        self.server = Server(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def bee():
+    nodes = []
+
+    def make(**how):
+        nodes.append(Bee(**how))
+        return nodes[-1]
+
+    yield make
+    for n in nodes:
+        n.close()
+
+
 @pytest.fixture
 def node():
     nodes = []

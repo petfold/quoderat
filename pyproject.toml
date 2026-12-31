@@ -30,7 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 # publishing an index: a signed Swarm feed needs coincurve
 write = ["recordstore[feeds]>=0.26.0"]
-test = ["pytest"]
+test = ["pytest", "recordstore[feeds]>=0.26.0"]
 
 [project.scripts]
 quoderat = "quoderat.cli:main"
