@@ -132,7 +132,7 @@ So a resolver reads one table for each publication it follows, all at once, and 
 
 ## 6. The layout recommended
 
-For D8, Peter's to close:
+For D8, which Peter closed that evening by taking this layout:
 
 1. **`addresses` and `names` as 19-byte rows**, as in bold above, with `rows`, `span` and `reach` in the publication's record. One read a lookup.
 2. **`names` keyed by SHA-256 of the display name.** A third of the size of names as text, and one read without a sparse top. It cannot list names by prefix. The names are still in the publication, for whoever wants a browser.
