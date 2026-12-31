@@ -29,15 +29,16 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 
 ## D3 — Licence of this repository
 **Status:** closed (Peter, 2026-12-31)
-**Options.** (a) BSD-3-Clause, as recordstore, swarmfs, ontodag, factbond, hansa, swarmblk and dappdata; (b) Apache-2.0, as VLean will be if vlean#99 merges, and as Leap, Lean and Mathlib are; (c) something else.
+**Options.** (a) BSD-3-Clause, as recordstore, swarmfs, ontodag, factbond, hansa, swarmblk and dappdata; (b) Apache-2.0, as VLean has been since vlean#99 merged later that day, and as Leap, Lean and Mathlib are; (c) something else.
 **Decision.** (a). `LICENSE` was added before the repository was made public.
 **Note.** BSD-3-Clause code can be used in an Apache-2.0 project. If a reader is ever written for upstream to take (D5), license that piece as they license theirs.
 
 ## D4 — VLean has no licence
-**Status:** open; upstream has a pull request for it (*revised 2026-12-31*)
+**Status:** open; the licence merged on 2026-12-31 and the example files are not yet confirmed; Peter's to close (*revised 2026-12-31*)
 **Context.** At `5be3cca` their repository has no licence file and no `license` field in its Cargo manifests. Without a grant, redistribution and modification are not clearly permitted. This is not legal advice. vlean#99, opened on 2026-12-30 by one of their own contributors and not yet merged, puts VLean under the Apache License 2.0 with a `NOTICE` file, and says the repository's lack of a licence is why.
 **Decision until answered.** No VLean source or artefacts in this repository. Nothing of theirs on a public network. `vlean` is an external binary each user builds from their checkout. Spikes run on a local Bee.
-**Closes when.** vlean#99 or its like is merged; or they give written permission to mirror the published examples; or Peter decides the project stays a local demo.
+**Since.** vlean#99 merged on 2026-12-31 at 11:16 UTC as `47a8e7a`, 44 minutes after vlean#101 was filed and with no comment in either thread. It changed nothing but the licence. The repository now has `LICENSE`, a `NOTICE` naming zkSecurity as the copyright holder, a `license` field in every crate, and in its README the line that VLean is licensed under the Apache License 2.0. The one exception it names is `third_party/`. Nothing names the example files. They are files of the repository, one of them an LFS object, so the plain reading is that they are covered. That reading is ours.
+**Closes when.** Peter closes it. Of the conditions set that morning the first is met: the licence has merged. The others were written permission to mirror the published examples, which an answer to question 1 of vlean#101 would be, or a decision that the project stays a local demo.
 **Asked** in [vlean#101](https://github.com/zksecurity/vlean/issues/101) on 2026-12-31, no answer yet: whether the licence is meant to cover the published example files, which are generated data and include an object in Git LFS. One line from them settles it.
 **Consequences.** Phase 1's public mirror waits on this. Test fixtures are files we write by hand in the documented format.
 

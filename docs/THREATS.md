@@ -66,7 +66,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 
 ## T11 — Licence
 **How.** VLean's files are mirrored publicly, or its code copied here, without permission.
-**Defence.** D4 and the hard rule in CLAUDE.md. `.gitignore` excludes VLean's file types. vlean#99 would settle it; until it merges nothing changes.
+**Defence.** D4 and the hard rule in CLAUDE.md. `.gitignore` excludes VLean's file types. vlean#99 merged on 2026-12-31; the rule stands until Peter closes D4.
 
 ## T12 — References that cannot be reproduced
 **How.** A file is uploaded at a redundancy level other than 0, or as a manifest instead of a bare blob. Its reference then cannot be recomputed from the bytes, and two honest mirrors of one file disagree.

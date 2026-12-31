@@ -4,7 +4,7 @@ Status: **filed on 2026-12-31 as [zksecurity/vlean#101](https://github.com/zksec
 
 Checked on the day, before filing:
 
-- vlean#99 was still open and unmerged, and `main` still at `5be3cca`, so question 1 stands as written.
+- vlean#99 was still open and unmerged, and `main` still at `5be3cca`, so question 1 stands as written. It merged 44 minutes after the issue was filed, with no comment in either thread, so question 1 now asks for one line of confirmation about the example files.
 - Leap's notes still said what the second paragraph cites, at commit `47c20ca` of the branch `vlean-main`. The two links are pinned to that commit and line, so the citation holds after the notes change.
 - Nobody had raised the subject: every earlier issue in the repository is a task of the authors' own.
 

@@ -12,7 +12,7 @@ Read on or before 2026-12-31. Commit hashes say which state was read. The last s
   - `docs/hashing.md` — the hashing specification
   - `examples/mathlib/`, `examples/riemann-hypothesis/` — publications, the standalone claim, the challenge statement, the Comparator configuration
 - Pull requests and issues there, as they stood on 2026-12-31:
-  - vlean#99, open — Apache-2.0 licence: https://github.com/zksecurity/vlean/pull/99
+  - vlean#99, merged on 2026-12-31 as `47a8e7a` — Apache-2.0 licence: https://github.com/zksecurity/vlean/pull/99
   - vlean#93, open — claims of format version 2, with the exact name in each opening: https://github.com/zksecurity/vlean/pull/93
   - vlean#94, open — a local index of a base, so a proof on Mathlib does not read all of it: https://github.com/zksecurity/vlean/pull/94
   - vlean#92, open — proving on top of a theorem that only a claim proves; the author's "server … light client" comment: https://github.com/zksecurity/vlean/pull/92

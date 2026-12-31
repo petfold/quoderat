@@ -17,7 +17,7 @@ The name is *quod erat*, "which was". Euclid's proofs end *quod erat demonstrand
 
 ## Where we are
 
-**Phase 0, not started (2026-12-31).** No code exists. Nothing in these documents has been run through `vlean`. Every VLean fact was read from its repository at commit `5be3cca` (2026-12-30, still the head of `main` a day later), from its blog post of 2026-12-27, and from the open pull requests of `zksecurity/vlean` and `zksecurity/leap`. None has been reproduced. S1 reproduces the basics first.
+**Phase 0, not started (2026-12-31).** No code exists. Nothing in these documents has been run through `vlean`. Every VLean fact was read from its repository at commit `5be3cca` (2026-12-30; `main` has since gained only its licence, as `47a8e7a` on 2026-12-31), from its blog post of 2026-12-27, and from the open pull requests of `zksecurity/vlean` and `zksecurity/leap`. None has been reproduced. S1 reproduces the basics first.
 
 The documents were written on 2026-12-31 and revised the same day after a second reading of upstream. The first commit is the handoff as written; the second is the revision. [docs/CONTEXT.md](docs/CONTEXT.md) §4 lists what changed and why. Entries in DECISIONS.md marked *proposed* are recommendations, not decisions.
 
@@ -39,7 +39,7 @@ This is a side project. Prefer the smallest thing that answers a spike's questio
 - **Report exactly what was accepted.** Print the address, the axiom addresses, the before and after roots and the verifier with its keys. If `conditional` is true or `initial.basis` is not `empty`, say so on the same line and never print `accepted`: that is not an unconditional proof. Never print "true" or "proved". What a statement means is the user's to establish (DESIGN §2).
 - **The index is untrusted.** Names are lookup hints. Anyone who needs to rely on a result computes the address from their own statement (`vlean hash`, or `vlean comparator` with a challenge file).
 - **A miss is not a verdict.** An address belongs to a build: another Lean version, toolchain or Mathlib commit gives the same source another address. Never report "no claim found" as "not proved" (DESIGN §6, THREATS T15).
-- **No VLean source or artefacts in this repository, and nothing of theirs on a public network, until D4 closes.** Their repository has no licence. A pull request there, vlean#99, would add one; nothing changes until it has merged and Peter has closed D4. Call `vlean` as an external binary built from their checkout. Spikes use a local Bee only.
+- **No VLean source or artefacts in this repository, and nothing of theirs on a public network, until D4 closes.** Their repository took the Apache License 2.0 on 2026-12-31 (vlean#99, merged as `47a8e7a`). Whether that covers the published example files is asked in vlean#101. D4 is Peter's to close, and until he does nothing changes. Call `vlean` as an external binary built from their checkout. Spikes use a local Bee only.
 - **Not a registry of results.** No titles, authors, reviews or anything else about what a statement means. Palomar and QED do that (D18).
 - **Never reimplement VLean's hashing or proof checking.** Addresses, set digests, tree nodes and verification come from the `vlean` binary. quoderat may read and write the documented line format (VLEAN.md §4) and nothing deeper.
 - **Name the verifier.** Every stored record names the verifier keys it was produced and checked with, and a VLean commit that carries them (D6). A claim verifies only under a binary with matching embedded keys.

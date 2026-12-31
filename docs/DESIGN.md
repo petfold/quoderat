@@ -262,5 +262,5 @@ A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom
 | Do the files survive a Swarm round trip with a predictable reference, are shared chunks charged once, and at what price? | S3 | D7, D10 |
 | Can two sorted files serve cold lookups in one or two range reads? | S4 | D8 |
 | How long from a name to an accepted claim? | S5 | Phase 0 gate |
-| May VLean's files be mirrored publicly? | vlean#99, the VLean issue | D4 |
+| May VLean's files be mirrored publicly? | the licence merged on 2026-12-31; the example files are asked about in vlean#101 | D4 |
 | What will upstream ship for distribution, and would it take a resolver? | the VLean issue | D13, D5 |

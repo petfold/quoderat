@@ -4,7 +4,7 @@ Written 2026-12-31 from public sources. Everything here was read, and none of it
 
 ## 1. What upstream is building
 
-**VLean** (`zksecurity/vlean`) is six weeks old. Its repository was created on 2026-11-16 and announced on 2026-12-27. Every issue and pull request in it comes from two accounts of its own team. It has no forks and, at `5be3cca`, no licence; a pull request to add Apache-2.0 is open (vlean#99). [VLEAN.md](VLEAN.md) has the technical facts.
+**VLean** (`zksecurity/vlean`) is six weeks old. Its repository was created on 2026-11-16 and announced on 2026-12-27. Every issue and pull request in it comes from two accounts of its own team. It has no forks. At `5be3cca` it had no licence; the pull request that adds Apache-2.0, vlean#99, merged on 2026-12-31, the day this was written. [VLEAN.md](VLEAN.md) has the technical facts.
 
 **Leap** (`zksecurity/leap`, Apache-2.0, created 2026-11-03) is the same company's Lean toolchain in Rust, and it is where VLean's claims are meant to be used. On a branch, a theorem can name a claim file in place of its proof, and Leap's kernel asks a sandboxed verifier whether the claim proves the statement's address. Claims are committed with the sources. Mathlib's proof and the `vlean` binary sit in a cache folder, put there by hand.
 
@@ -124,7 +124,7 @@ The first commit of this repository holds the documents as they were handed over
 
 Before each spike (S0 does this):
 
-- `zksecurity/vlean`: the head of `main`; our issue, vlean#101, and any answer to it; vlean#99 (licence), #93 (claims version 2), #94 (the local index), #92, #97 (names in addresses).
+- `zksecurity/vlean`: the head of `main`; our issue, vlean#101, and any answer to it; #93 (claims version 2), #94 (the local index), #92, #100 (proving on a GPU machine, which fetches Mathlib's proof through Git LFS), #97 (names in addresses). The licence, vlean#99, merged on 2026-12-31.
 - `zksecurity/leap`: the branch `vlean-main`, and the line in `lab/ideas/vlean/plan.md` about where users get VLean and Mathlib's proof.
 - `argumentcomputer/ix`: whether its proofs and environments are published as files (not on 2026-12-31, §2.2); whether `ix margin` learns to bind one theorem of a large library to a certificate; whether `ix elab` comes to tie a statement to an address; and whether `ix dev net` grows into a service.
 - Palomar and QED: any mention of succinct proofs or claims in an entry.

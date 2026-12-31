@@ -20,7 +20,7 @@ An hour, with no code beyond a few lines of arithmetic. It exists because VLean 
 
 ### Protocol
 
-1. Read the state of `zksecurity/vlean`: the head of `main`, and whether #99 (licence), #92, #93 and #94 have merged. Read Leap's `lab/ideas/vlean/plan.md` for the line about where users get VLean and Mathlib's proof. Note any answer to our issue.
+1. Read the state of `zksecurity/vlean`: the head of `main`, and whether #92, #93, #94 and #100 have merged (#99, the licence, merged on 2026-12-31). Read Leap's `lab/ideas/vlean/plan.md` for the line about where users get VLean and Mathlib's proof. Note any answer to our issue.
 2. **Choose the commit** the spikes use. `main` if it still accepts the published examples. If #93 has merged, claims are format version 2 and the published claim must be opened again: note which.
 3. Repeat the arithmetic of DESIGN §8 with `swarmfs.stamps.suggest_depth` and `overflow_risk`, and with the current price from a node. One table: file or form, bytes, chunks, depth, price for a month and for a year.
 4. Update `VLEAN.md` for anything in step 1 that it states otherwise.

@@ -1,13 +1,13 @@
 # VLean: the facts this design rests on
 
-Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30, still the head of `main` on 2026-12-31), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Nothing here has been run through `vlean`.** S1 and S2 reproduce it. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
+Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Nothing here has been run through `vlean`.** S1 and S2 reproduce it. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
 
 Two kinds of statement are marked apart from the rest:
 
 - **read from the file** — a size, hash or line count taken from a published file itself, with `sha256sum` or a few lines of Python and no VLean tool;
 - **open PR** — something a pull request or a branch proposes and `main` does not have. It may change or never merge.
 
-This is a digest in our own words, with pointers. VLean's repository carries no licence yet (D4), so do not paste its text or code here.
+This is a digest in our own words, with pointers. VLean's repository has been under the Apache License 2.0 since 2026-12-31. Until Peter closes D4, still do not paste its text or code here.
 
 Pointers: `README` is their README.md, `DESIGN §n` their DESIGN.md, `gpu` their docs/gpu-proving.md, `hashing` their docs/hashing.md, `ex/…` their examples directory, `blog` the post of 2026-12-27, `vlean#n` and `leap#n` pull requests or issues, `leap-notes` the folder `lab/ideas/vlean` on Leap's branch `vlean-main`.
 
@@ -147,7 +147,7 @@ The Riemann hypothesis statement is Mathlib's `RiemannHypothesis` (`ex/riemann-h
 - Gaps the authors track in the open: a batch can admit a second declaration under a name that an indirect dependency already uses, which Lean's kernel would refuse (vlean#16, a documented residual); the low-level opening API leaves the axiom policy to its caller (vlean#36); soundness under renaming is still to be proved (vlean#97).
 - **One tree, one kernel key.** The kernel key is fixed by the rules, the hashing specification and the pinned addresses of Lean's special declarations, which are Lean 4.36's. A tree cannot mix kernel keys (DESIGN §13 item 8, their decision 82), so each Lean version that changes a pinned declaration needs its own proof of Mathlib.
 - The README describes early research code, written mostly by agents under close human supervision, with bugs and breaking changes to be expected. The repository gained more than six thousand commits in its first six weeks.
-- No licence file and no `license` field in the Cargo manifests at `5be3cca`. vlean#99, opened on 2026-12-30 and not yet merged, would put VLean under the Apache License 2.0, the licence of Leap, Lean and con-leche.
+- No licence at `5be3cca`. vlean#99 merged on 2026-12-31 as `47a8e7a` and put VLean under the Apache License 2.0, the licence of Leap, Lean and con-leche: a `LICENSE` file, a `NOTICE`, a line in the README and a `license` field in every crate. It names `third_party/` as keeping its own licences and does not name the example files.
 
 ## 9. What it leaves open
 
