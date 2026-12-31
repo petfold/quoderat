@@ -29,10 +29,12 @@ Spikes, in the order they run:
 **Gate.** All five hold:
 
 1. S1 and S5 pass: the Riemann hypothesis claim, fetched from Swarm by address, is accepted unconditionally on a CPU-only machine, and the wrong-address and tampered-file controls are rejected. *Met on 2026-12-31, with the index on local disk ([S5 §6](spikes/s5/RESULTS.md)).*
-2. S6 gives at least one way to serve a claim for a Mathlib declaration without the publication. Without one, quoderat adds little to a file on GitHub, and the project stops or waits for upstream.
+2. S6 gives at least one way to serve a claim for a Mathlib declaration without the publication. Without one, quoderat adds little to a file on GitHub, and the project stops or waits for upstream. *Met on 2026-12-31: padded claims and the tree file. The first set was built and verified on local disk ([S6 step 7](spikes/s6/RESULTS.md)).*
 3. S3 and S4 give a storage and lookup cost Peter accepts after seeing the numbers. *Accepted on 2026-12-31.*
 4. D4 is closed, or Peter decides to go on with a local-only demo. *Closed for one file, the published claim, on 2026-12-31. Open for the rest.*
-5. Neither VLean's authors nor Ix's have shipped lookup of claims by address that is open to other publishers (D13). A download location for their own Mathlib proof does not count.
+5. Neither VLean's authors nor Ix's have shipped lookup of claims by address that is open to other publishers (D13). A download location for their own Mathlib proof does not count. *Holds, read on 2026-12-31 at 21:22 UTC: the heads of VLean, Leap and Ix.*
+
+Every open decision was put to Peter that evening and closed, or closed as a plan (D10, D13). What is left of the gate is his word to begin Phase 1 while the public mirror waits for the rest of D4.
 
 If the gate fails, stop here. The documents and the spike results stay as the record.
 
