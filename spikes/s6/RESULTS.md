@@ -155,7 +155,7 @@ Nothing was rejected for how it was made, so there is no request that blocks us.
 
 | For | What S6 gives |
 |---|---|
-| D9, opening without the library | (a) works as designed, at three chunks a claim for Mathlib's publication. (c) works from stock output and covers every declaration in 49 MB. (b) is not needed: it is 28 times the size of (c) for the same reach. (d) stays the better end if upstream documents its index. **Recommended: (a) for the first set in Phase 1, built by composing; (c) for all of Mathlib in Phase 2.** Peter's to close. |
+| D9, opening without the library | (a) works as designed, at three chunks a claim for Mathlib's publication. (c) works from stock output and covers every declaration in 49 MB. (b) is not needed: it is 28 times the size of (c) for the same reach. (d) stays the better end if upstream documents its index. **Recommended: (a) for the first set in Phase 1, built by composing; (c) for all of Mathlib in Phase 2.** Peter closed it so that evening. |
 | D8, what is stored | (c) reads the leaf's line by offset, so it wants the leaf lines readable by range: the unpacked publication or a table of them. |
 | DESIGN §7, the writer side | `quoderat mirror` can make every claim of a publication without calling `vlean open`: one `vlean inspect`, then lookups. `vlean verify` still checks each claim before it is recorded. |
 | The hard rule on hashing | Kept. No digest is computed outside `vlean`. The tree file is a rearrangement of what `vlean inspect` printed, and a wrong digest in it yields a claim the verifier rejects. |

@@ -184,7 +184,7 @@ A writer holds the index feed's key and a postage batch.
 
 For a declaration with no cached claim, the reader must today pull the publication and open it. S2 measured that for Mathlib: 142 MB to fetch, 375 MB unpacked, then 14 s and 659 MiB for `vlean open` on a laptop. The claim that comes out shows what a cheaper route can use: of its 575,911 bytes, 573,546 are the proof line, which every claim of that publication repeats, and the opening itself is 1,907 bytes. The published Riemann hypothesis claim has the same shape with a smaller proof line: 445,314 of 446,898 bytes (VLEAN §7).
 
-Four ways, the cheapest to try first. S6 ran the first three: the stock verifier accepts all of them ([spikes/s6/RESULTS.md](../spikes/s6/RESULTS.md)). D9 is Peter's to close.
+Four ways, the cheapest to try first. S6 ran the first three: the stock verifier accepts all of them ([spikes/s6/RESULTS.md](../spikes/s6/RESULTS.md)). Peter closed D9 on 2026-12-31: (a) for the first set, then (c) for the whole publication, or (d) in its place if upstream documents its index first.
 
 - **(a) Aligned claims, made on demand.** A claim whose opening line is padded with JSON whitespace so that the proof line starts on a 4,096-byte boundary. Swarm then stores the proof's chunks once for the whole publication, and each further claim costs two new chunks, its first and its root, or three when the proof is longer than 127 chunks and a node of the claim's own sits between them. Mathlib's proof line is 141 chunks, so three (S2). The file is still a complete claim that the stock verifier reads, it has its own reference, and one GET fetches it. VLean's format allows free whitespace inside a line. S6 padded ten claims in the opening line and the stock verifier accepted all ten. S3 saw the shared chunks charged once: 144 stamps for the proof, then 3 or 4 for each claim. A reader who holds the proof needs only the first 4,096 bytes of a further claim. All but six of Mathlib's 739,452 declarations fit their head in one chunk.
 - **(b) An opening table.** Every opening made ahead of time, in one sorted file. A reader fetches one row and the proof and assembles a claim. 1.40 GB for Mathlib (S2).
@@ -207,7 +207,7 @@ S2 measured the publications, the digests, the openings and the length of names 
 
 Each step of depth doubles the price. One batch of depth 20 holds everything needed to serve a claim for any Mathlib declaration. No form that stores a claim or a record per declaration fits below depth 22.
 
-So the plan is (a) for a chosen set in Phase 1, and (c) or (d) for full coverage in Phase 2. (c) is accepted, so (b) is not needed: it is 28 times the size for the same reach. The writer can make every claim by composing, without `vlean open`, and still has `vlean verify` check each one before recording it.
+So the plan, which is now the decision (D9), is (a) for a chosen set in Phase 1, and (c) for full coverage in Phase 2, with (d) taking its place if upstream documents its index before then. (c) is accepted, so (b) is dropped: it is 28 times the size for the same reach. The writer can make every claim by composing, without `vlean open`, and still has `vlean verify` check each one before recording it.
 
 A composed claim that the verifier rejects is a fault of the tree file or the table it was made from, not of the declaration. The resolver reports it as `no result: the index's data did not yield a valid claim`, and falls back to the publication.
 

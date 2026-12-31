@@ -57,7 +57,7 @@ Then go back to the VLean authors with the demo (D13).
 
 ## Phase 2 — Every declaration
 
-- [ ] The digest tree, upstream's index or the opening table, whichever S6 and upstream's answer chose (D9)
+- [ ] The digest tree (D9, closed on 2026-12-31), or upstream's index in its place if they document one before this is built
 - [ ] `quoderat claim` for any Mathlib declaration without downloading the publication
 - [ ] The small upstream change, if VLean or Leap wants it: a base or a claim resolved by root or address through an external command or a URL
 - [ ] A reader in Rust, only if upstream would use it (D5)
