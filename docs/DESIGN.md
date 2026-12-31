@@ -141,7 +141,7 @@ accepted     3ce705e0…fb3891d   riemannHypothesis
 statement    Challenge.lean in this project, compared by vlean comparator
 axioms       Classical.choice, Quot.sound, propext   (allowed: the standard three)
 root         51d792b5…27f3f020, from the empty tree
-verifier     vlean 5be3cca, keys 06617653…
+verifier     vlean 47a8e7a, keys 06617653…
 claim        bzz://<ref>   446,898 bytes   sha256 8313b829…
 ```
 
@@ -255,8 +255,8 @@ A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom
 
 | Question | Answered by | Decision |
 |---|---|---|
-| Does the published claim verify on an ordinary CPU, and how are verifier keys named? | S1 | D6 |
-| Does `vlean comparator` give the verdict we need for the `computed` path? | S1 | D15 |
+| Does the published claim verify on an ordinary CPU, and how are verifier keys named? | S1, 2026-12-31: yes, in 30 ms; by the SHA-256 of the keys file, tested with a probe claim (proposed) | D6 |
+| Does `vlean comparator` give the verdict we need for the `computed` path? | S1, 2026-12-31: yes, with three additions | D15 |
 | What does opening one theorem cost today, and how deep do leaves sit? | S2 | D8, D9 |
 | Is a claim we assemble accepted: copied, padded, and composed from tree digests? | S6 | D9 |
 | Do the files survive a Swarm round trip with a predictable reference, are shared chunks charged once, and at what price? | S3 | D7, D10 |

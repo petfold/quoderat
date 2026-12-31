@@ -4,7 +4,7 @@ Machine-checked proofs, retrievable by what they prove.
 
 quoderat stores [VLean](https://github.com/zksecurity/vlean) publications and claims on [Ethereum Swarm](https://www.ethswarm.org/) and resolves a Lean declaration's address to a claim that you verify on your own machine with the `vlean` verifier. It is transport and index. It checks nothing itself, and nothing it returns has to be trusted.
 
-**Status: pre-development (2026-12-31).** Planning documents only. There is no code, and nothing in the documents has been run. Start with [docs/DESIGN.md](docs/DESIGN.md) and [docs/CONTEXT.md](docs/CONTEXT.md). Working with Claude Code? Read [CLAUDE.md](CLAUDE.md) first.
+**Status: Phase 0, begun on 2026-12-31.** There is no quoderat yet, only planning documents and throwaway spikes. What has been run so far, on one laptop: VLean's verifier, built from its source at `47a8e7a`, accepted VLean's published claim for the declaration `riemannHypothesis` of its example project, from the empty tree and under the three standard axioms; it rejected 28 altered copies of that claim; and `vlean comparator` accepted the claim against the example's Lean statement ([spikes/s1/RESULTS.md](spikes/s1/RESULTS.md)). Nothing has been stored on Swarm. Start with [docs/DESIGN.md](docs/DESIGN.md) and [docs/CONTEXT.md](docs/CONTEXT.md). Working with Claude Code? Read [CLAUDE.md](CLAUDE.md) first.
 
 ## What it is for
 

@@ -1,6 +1,6 @@
 # VLean: the facts this design rests on
 
-Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Nothing here has been run through `vlean`.** S1 and S2 reproduce it. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
+Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Most of this was read, not run.** On 2026-12-31 spike S1 built `vlean` at `47a8e7a` and ran its verifier, its hash and its comparator on the published claim ([results](../spikes/s1/RESULTS.md)). What it confirmed or corrected is marked *(S1)* below. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
 
 Two kinds of statement are marked apart from the rest:
 
@@ -80,16 +80,16 @@ From DESIGN §10.10 ("Command line"). All commands accept `--json`.
 | Command | Use to us |
 |---|---|
 | `vlean open PUB SELECTOR... -o CLAIM [--base FILE]...` | extract openings; a selector is a display name, `address=H` or `core=H`; several selectors give one claim with several openings; a name that matches more than one core in a layer is refused until the core is given |
-| `vlean verify CLAIM --address H... (--no-axioms \| --allow-axiom H... \| --allow-any-axioms) [--initial FILE] [--export FILE] [--base FILE]...` | check a claim; `--initial` is needed when the before root is not `E`; an inductive type, constructor or recursor also needs `--export` |
+| `vlean verify CLAIM --address H... (--no-axioms \| --allow-axiom H... \| --allow-any-axioms) [--initial FILE] [--export FILE] [--base FILE]... [--allow-unresolved-initial]` | check a claim; `--initial` is needed when the before root is not `E`; an inductive type, constructor or recursor also needs `--export`; with `--allow-any-axioms` any axioms are accepted and only reported *(S1)* |
 | `vlean verify CLAIM --strict-publication PUB --export FILE …` | also audits the whole publication against the user's export; needs the before root to be `E` |
-| `vlean hash NAME (--export FILE \| --module MOD [--project DIR])` | compute an address from a statement; `--json` gives `kind`, `address`, `info`, `axioms` and `core`, the last two null when the proof is not in the export; `--module` runs `lake build` and the toolchain's `leanexport` in the project |
+| `vlean hash NAME (--export FILE \| --module MOD [--project DIR])` | compute an address from a statement; `--json` gives `kind`, `address`, `info`, `axioms` and `core`, the last two null when the proof is not in the export; `--module` runs `lake build` and the toolchain's `leanexport` in the project. For a theorem stated with `sorry`, `axioms` includes the address of `sorryAx` and `core` is the placeholder's: only `address` and `info` describe the statement *(S1)* |
 | `vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE]` | builds the challenge module, derives the theorem's address and info and the permitted axioms' addresses from it, verifies the claim from `E` and enforces the axiom list on every opening; the config has the shape of the Lean FRO's Comparator; its `--json` output is the verdict only |
 | `vlean inspect FILE [--depth N] [--full] [--json] [--base FILE]...` | the tree: path, root digest, declaration count, height and first and last name of each node down to depth N; does not authenticate the proof |
 | `vlean prove`, `plan`, `aggregate`, `rearrange` | proving side; not used by quoderat |
 
-Exit codes: 0 success, 1 rejected input or failed check, 2 bad invocation. A failed verification prints only the rejected verdict on stdout and the reason on stderr.
+Exit codes: 0 success, 1 rejected input or failed check, 2 bad invocation. A failed verification prints only the rejected verdict on stdout, `{"result":"rejected"}`, and the reason as one line of free text on stderr. `vlean comparator` also exits 1 with `rejected` when the project fails to build *(S1)*.
 
-`vlean --version` exists, but the workspace version is `0.0.0` at `5be3cca` (their `Cargo.toml`), so it cannot name a build. S1 records what it prints.
+`vlean --version` prints `vlean 0.0.0`, at `47a8e7a` and at a commit with other keys alike, so it cannot name a build. No command prints the embedded keys *(S1)*.
 
 `comparator` and `hash --module` build the user's Lean project with the caller's privileges and no sandbox, as their text says. Building a Lean project runs its code (THREATS T16).
 
@@ -124,18 +124,18 @@ Identifiers, as read:
 - SHA-256 of the uncompressed `Mathlib.vlean`: `824c86f34648309ad05ba443fb106603aa1e1b51bc412aecf544efe8258cec60`
 - SHA-256 of `Mathlib.vlean.gz` (its LFS object id): `d10b24a9c68a70014c23aa039a1a43d2a9d39a6b1190668b9dbca385e34705d9`
 - Address of `riemannHypothesis`: `3ce705e034b7e6c30f5148f80d350c7f2eecde4e1f9bc0570b772d183fb3891d`, with axioms `Classical.choice`, `Quot.sound`, `propext`
-- The three axiom addresses used in `ex/mathlib/README.md`: `060a036f61da9c9d1e07c555315561cf5d99b2a846b8d9f2670066a346c33bbc`, `194c418f2ddc888028cf4061091a7188025ab09736d184bb490a0b512f7427c8`, `76f1e97f01a1cc483784e2a96c6400c27505e1087211bd60446b46330b1e9bc4`. Which is which is not stated there; S1 finds out.
+- The three axiom addresses used in `ex/mathlib/README.md`: `060a036f61da9c9d1e07c555315561cf5d99b2a846b8d9f2670066a346c33bbc`, `194c418f2ddc888028cf4061091a7188025ab09736d184bb490a0b512f7427c8`, `76f1e97f01a1cc483784e2a96c6400c27505e1087211bd60446b46330b1e9bc4`. In that order they are `Classical.choice`, `Quot.sound` and `propext`, derived with `vlean hash` from the example project *(S1; [axioms.md](axioms.md))*.
 
 **Read from the file** at `5be3cca`:
 
 - The claim `riemannHypothesis.vclaim` has SHA-256 `8313b829ed47024aeed228432bfbc2e58aae0002f7df0fdbe6bff27c106debb2`. Its before root is `E` and its after root is `51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020`, the root of the two publications joined, not Mathlib's.
 - It has four lines: a header of 226 bytes, one set of 230, one opening of 1,125 with a path of ten steps, and the proof of 445,313, which is base64 of about 334 KB. **The proof is 99.6% of the claim**, and it is the same for every claim opened from that publication. Leap's notes say the same from the other side: a claim is about 446 KB for the Riemann hypothesis and for a toy theorem alike.
 - The example project pins `leanprover/lean4:v4.36.0` and Mathlib at `v4.36.0`, which its manifest resolves to `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`.
-- The verifying keys the verifier embeds are `crates/vlean-join/src/verifying_keys.bin`: 1,100,830 bytes, SHA-256 `06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476`. This is a candidate name for a verifier build (D6).
+- The verifying keys the verifier embeds are `crates/vlean-join/src/verifying_keys.bin`: 1,100,830 bytes, SHA-256 `06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476`. This is a candidate name for a verifier build (D6). Beside it, `crates/vlean-join/tests/join/tests/production_key_pins.json` holds the pins of the four keys as text. It has not changed since `02db6c89` (2026-12-25), 353 commits before `47a8e7a`: many commits share one set of keys *(S1)*.
 
 Other figures (gpu): the two runs cost about $2.30 of GPU time; a CPU aggregation joining the two publications took 37.11 s; the CPU CLI accepted 17 Mathlib addresses under strict publication checking in 943.63 s. The README says both examples run on a CPU.
 
-Their figures for the verifier, not ours (vlean#90, merged before `5be3cca`): `vlean verify` on the Riemann hypothesis claim takes 0.02 s and 10 MB now that the keys are embedded, where it took 5.8 s and 725 MB. Hashing the statement takes 1.1 s. The statement's address depends on 4,535 declarations, an export of 11 MB without proofs, against 352 MB for the full export (leap-notes, `plan.md`).
+Their figures for the verifier (vlean#90, merged before `5be3cca`): `vlean verify` on the Riemann hypothesis claim takes 0.02 s and 10 MB now that the keys are embedded, where it took 5.8 s and 725 MB. Ours agree: 0.03 s and 10,372 kB of resident memory at `47a8e7a`, and 5.3 s and 724,960 kB with a binary from before the keys were embedded *(S1)*. Hashing the statement takes 1.1 s. The statement's address depends on 4,535 declarations, an export of 11 MB without proofs, against 352 MB for the full export (leap-notes, `plan.md`).
 
 The Riemann hypothesis statement is Mathlib's `RiemannHypothesis` (`ex/riemann-hypothesis/Challenge.lean`), and the permitted axioms are the standard three (`comparator.json`). The proof is a compact formalisation of Levent Alpöge's, per that example's README.
 
@@ -174,7 +174,5 @@ What follows for quoderat: the gap it fills is one upstream names; a lookup by a
 
 - The uncompressed size of `Mathlib.vlean`, its record counts, and how deep its leaves sit.
 - Time and memory for `vlean open` on one, ten and a thousand selectors, at `main` and with vlean#94.
-- Whether a built binary reports its key pins anywhere, and so how we name a verifier build (D6).
-- Build time and requirements for the CLI on an ordinary machine.
 - Whether a claim assembled outside `vlean open` is accepted, with padding, and with a path taken from `vlean inspect` (S6).
 - Which Mathlib commit the published proof was made from.

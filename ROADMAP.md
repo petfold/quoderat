@@ -18,7 +18,7 @@ Owner's tasks:
 Spikes, in the order they run:
 
 - [x] S0 — paper checks: upstream's state, the VLean commit to test, the storage forms priced in chunks ([results](spikes/s0/RESULTS.md), 2026-12-31)
-- [ ] S1 — build `vlean`, verify the published Riemann hypothesis claim on a CPU, name the verifier's keys, run the comparator
+- [x] S1 — build `vlean`, verify the published Riemann hypothesis claim on a CPU, name the verifier's keys, run the comparator ([results](spikes/s1/RESULTS.md), 2026-12-31: passed)
 - [ ] S2 — anatomy of a publication: sizes, record counts, the cost of opening one theorem, listing every declaration, the digest tree
 - [ ] S6 — path-only opening: is a claim we assemble accepted, when copied, when padded and when composed from tree digests?
 - [ ] S3 — Swarm round trip of a publication and a claim: identical bytes, reference predictable offline, shared chunks charged once, time, postage

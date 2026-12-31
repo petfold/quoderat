@@ -50,12 +50,14 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **What working with upstream changes.** VLean and Leap are Rust, and Leap is built to need nothing beside itself: it carries its own verifier and fetches what is missing on first use. They would not call a Python tool. What they could take is a layout they can read with a few HTTP requests, or a small Rust crate. So the language of this repository matters less to them than D17 does. Write a Rust reader only if they say they would call an external resolver or take a crate, and license it as they license theirs. A verifier compiled for the browser, option (c), becomes possible once D4 closes, and would make a good demonstration later.
 
 ## D6 — How a verifier build is named
-**Status:** open (S1) (*revised 2026-12-31*)
+**Status:** open; narrowed by S1 on 2026-12-31, Peter's to close (*revised 2026-12-31*)
 **Context.** Claims verify only under a binary with matching embedded keys. The published examples name a commit and a pull request for their key pins.
 **Read since.** `vlean --version` prints the workspace version, which is `0.0.0`. The keys are one file in the source tree, `crates/vlean-join/src/verifying_keys.bin`, 1,100,830 bytes, whose SHA-256 at `5be3cca` is `06617653…f476`. Many commits share one set of keys. A new Lean version changes the kernel key, and Leap's notes recommend that one verifier accept a list of keys.
 **Options.** (a) the VLean commit alone; (b) the SHA-256 of the keys file in the checkout the binary was built from; (c) both; (d) a probe: a small claim recorded with each set of keys, which a binary either accepts or does not.
 **Leaning.** (c) to name, (d) to test. A binary that accepts the probe has the keys, whatever it calls itself. The commit is the fallback if S1 finds the file's hash does not track the keys.
 **Consequences.** Every index record carries this identifier. The resolver refuses to report an acceptance without one, and reports a mismatch of keys as `no result`, never as `rejected`.
+**S1 (2026-12-31, [results](../spikes/s1/RESULTS.md) step 5).** The binary reports nothing: `vlean --version` prints `vlean 0.0.0` at `47a8e7a` and at a commit with other keys, and no command prints the keys. The pins have not changed in the 353 commits before `47a8e7a`, so a commit names them poorly. A binary built from before the last change of keys rejects the published claim with exit code 1 and `{"result":"rejected"}`, as a damaged claim is rejected. Only the reason on stderr differs (`root key pair at 1`).
+**Proposed after S1.** (c) to name: the SHA-256 of `verifying_keys.bin` with a commit that carries it. (d) to test, and also to sort rejections: when a claim is rejected, run the probe for the keys its record names. Probe accepted, the claim is at fault: `rejected`. Probe rejected, the keys do not match: `no result`. The published Riemann hypothesis claim is the probe for keys `06617653…f476`.
 **Asked upstream** (vlean#101). A command that prints the embedded pins or a digest of them.
 
 ## D7 — Redundancy level for stored files
@@ -111,11 +113,13 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Still required.** The report reads `conditional`, `initial.basis` and `assumed_axioms_missing_self` from the verifier's JSON and refuses to print `accepted` unless all three say unconditional.
 
 ## D15 — With a statement, the verdict is `vlean comparator`'s
-**Status:** proposed (S1 step 7 confirms) (2026-12-31)
+**Status:** proposed; confirmed by S1 step 7 on 2026-12-31, with three additions (2026-12-31)
 **Context.** Tying an address to a statement means deriving the address, the info digest and the permitted axioms' addresses from the user's own project. `vlean comparator` does all three and then verifies the claim from the empty tree, in the shape of the Lean FRO's Comparator. Its JSON output is the verdict alone.
 **Decision.** On the `computed` path quoderat fetches the claim by the address `vlean hash` gives, runs `vlean comparator` for the verdict and `vlean verify --json` for the details it prints. Both must accept.
 **Why.** quoderat then compares nothing itself, and axiom addresses come from the user's project by name. It needs no table of axiom addresses on this path.
-**Cost.** The user's project is built, which runs its code (THREATS T16), and needs Lean and Mathlib's build cache on the machine.
+**Cost.** The user's project is built, which runs its code (THREATS T16), and needs Lean and Mathlib's build cache on the machine. Measured in S1: half a minute and 3.5 GiB of memory a run, 7.4 GiB of disk for Mathlib's build and 3.1 GiB for the toolchain.
+**S1 (2026-12-31, [results](../spikes/s1/RESULTS.md) step 7).** The comparator accepted the published claim against the statement in `Challenge.lean`, its JSON is `{"result":"accepted"}` and nothing more, and `vlean verify --json` gave the details. Three additions. From `vlean hash` on a challenge take `address` and `info` only: its `axioms` and `core` are those of the `sorry` placeholder and include `sorryAx`. Run `vlean hash` before the comparator, because the comparator reports a failed build as `rejected` with exit code 1. And never run the comparator on a claim for another address: under a newer Lean it answers `rejected` for what is a miss (step 8, THREATS T15).
+**Open for Phase 1.** Which axiom flags the detail run of `vlean verify` gets. Never `--allow-any-axioms`. The addresses can come from `vlean hash` on each permitted name in the user's project.
 
 ## D16 — The first set of claims
 **Status:** proposed (2026-12-31)
