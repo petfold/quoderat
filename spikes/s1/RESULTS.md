@@ -272,7 +272,7 @@ The first hash in the new project took 94 s, with Lean building `Challenge` unde
 
 | Decision | What S1 gives |
 |---|---|
-| D6, naming a verifier build | Narrowed, not closed. Name: SHA-256 of the keys file with a commit that carries it. Test: a probe claim. New: run the probe to tell a rejection from a mismatch of keys (step 5). The binary itself reports nothing, so the request in vlean#101 for a way to print the pins stands. |
+| D6, naming a verifier build | Narrowed here, and closed by Peter that evening as proposed. Name: SHA-256 of the keys file with a commit that carries it. Test: a probe claim. New: run the probe to tell a rejection from a mismatch of keys (step 5). The binary itself reports nothing, so the request in vlean#101 for a way to print the pins stands. |
 | D14, only claims from the empty tree | Supported: the verifier refuses a claim with another before root unless `--initial` is given (step 4, row 28). |
 | D15, the comparator gives the verdict | Confirmed, with three additions (step 7). |
 | D9, padded claims | A first yes: padding inside the opening line is accepted (step 4, row 30). S6 does it properly. |

@@ -263,7 +263,7 @@ A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom
 
 | Question | Answered by | Decision |
 |---|---|---|
-| Does the published claim verify on an ordinary CPU, and how are verifier keys named? | S1, 2026-12-31: yes, in 30 ms; by the SHA-256 of the keys file, tested with a probe claim (proposed) | D6 |
+| Does the published claim verify on an ordinary CPU, and how are verifier keys named? | S1, 2026-12-31: yes, in 30 ms; by the SHA-256 of the keys file with a commit, tested with a probe claim (D6, closed on 2026-12-31) | D6 |
 | Does `vlean comparator` give the verdict we need for the `computed` path? | S1, 2026-12-31: yes, with three additions | D15 |
 | What does opening one theorem cost today, and how deep do leaves sit? | S2 | D8, D9 |
 | Is a claim we assemble accepted: copied, padded, and composed from tree digests? | S6, 2026-12-31: yes to all three; composed claims are byte for byte `vlean open`'s | D9 |
