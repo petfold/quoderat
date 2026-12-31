@@ -166,6 +166,8 @@ A report of an acceptance states, in full and not shortened:
 
 It never says "true" or "proved". What the statement means is the reader's to establish.
 
+**Text that is not the reader's own.** A report quotes text that an index, a claim or the verifier supplied: names, a publication's origin, the address of a source, the verifier's message. A reader that prints for a person shows every character of such text that is not printable as an escape: control characters, the escape character, characters that change the direction of text, and line separators. A line break inside it continues the line, indented. So only the reader's own words start a line in the first column, and nothing quoted can move the cursor, hide a line or write one that looks like the report's. A reader that prints for a program encodes such text as JSON strings.
+
 ## 10. A miss
 
 An address belongs to a build. The same Lean source has another address under another Lean version, toolchain or library revision. So when no claim is found the result is `no result`, never "not proved", and the report says that a miss is not a verdict.

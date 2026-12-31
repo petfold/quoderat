@@ -26,6 +26,19 @@ EXIT = {"accepted": 0, "rejected": 1, "no result": 2}
 NOT_A_VERDICT = "this is the verifier's answer about this claim file, not about the statement"
 
 
+PAD = " " * 13
+
+
+def printable(text, pad: str = PAD) -> str:
+    """One line of output for a terminal. Names, origins, addresses of sources and the verifier's messages come
+    from an index or a claim, and those may be hostile: every character that is not printable is shown as an
+    escape, so nothing in them can move the cursor or hide text, and a line break inside them continues the
+    line, indented. Only this program starts a line in the first column (THREATS T18)."""
+    def shown(c: str) -> str:
+        return c if c.isprintable() else f"\\u{ord(c):04x}" if ord(c) < 0x10000 else f"\\U{ord(c):08x}"
+    return ("\n" + pad).join("".join(shown(c) for c in line) for line in str(text).split("\n"))
+
+
 class NoResult(Exception):
     """Everything that is neither an acceptance nor the verifier's rejection. Its lines are the cause."""
 
@@ -127,7 +140,7 @@ class Report:
         return EXIT[self.result]
 
     def text(self) -> str:
-        pad = " " * 13
+        pad = PAD
         if self.result == "no result":
             lines = ["no result    " + self.reason[0]] + [pad + r for r in self.reason[1:]]
         else:
@@ -144,7 +157,7 @@ class Report:
             lines.append(f"claim        {self.claim.describe()}")
         if self.fetched is not None and self.result != "no result":
             lines.append(f"fetched      {self.fetched.requests} request{'' if self.fetched.requests == 1 else 's'}, {self.fetched.bytes:,} bytes")
-        return "\n".join(lines)
+        return "\n".join(printable(line) for line in lines)
 
     def as_dict(self) -> dict:
         out = {"result": self.result, "address": self.address, "name": self.name, "provenance": self.provenance,

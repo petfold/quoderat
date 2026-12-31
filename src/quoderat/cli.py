@@ -21,7 +21,7 @@ import sys
 
 from . import __version__, mirror, pull, swarm
 from .index import TOPIC, IndexProblem, open_index
-from .resolve import Axioms, NoResult, Request, Resolver, Usage
+from .resolve import Axioms, NoResult, Request, Resolver, Usage, printable
 from .vlean import STANDARD_AXIOM_NAMES, STANDARD_AXIOMS, Vlean, VleanUnavailable
 from .wire import WireError
 
@@ -57,19 +57,25 @@ def _request(args, axioms: Axioms | None) -> Request:
     return Request(args.selector, axioms, args.module, args.project, args.export, getattr(args, "claim", None))
 
 
+
+def say(line="", file=None) -> None:
+    """A line of text for the terminal, with whatever came from an index, a claim or the verifier made harmless."""
+    print(printable(line), file=file)
+
+
 def _show_commands(args, vlean: Vlean) -> None:
     if args.show_command:
         for line in vlean.commands:
-            print(f"+ {line}", file=sys.stderr)
+            say(f"+ {line}", file=sys.stderr)
 
 
 def cmd_check(args) -> int:
     vlean = _vlean(args)
     report = _resolver(args, vlean).check(_request(args, _axioms(args)))
-    print(json.dumps(report.as_dict(), indent=1) if args.json else report.text())
+    print(json.dumps(report.as_dict(), indent=1) if args.json else report.text())       # text() has made its lines printable
     _show_commands(args, vlean)
     if args.verbose and report.seconds is not None:
-        print(f"{report.seconds:.2f} s", file=sys.stderr)
+        say(f"{report.seconds:.2f} s", file=sys.stderr)
     return report.exit_code
 
 
@@ -78,7 +84,7 @@ def cmd_claim(args) -> int:
     try:
         loc, found = _resolver(args, vlean).claim(_request(args, None))
     except NoResult as e:
-        print("no result    " + ("\n" + " " * 13).join(e.lines))
+        say("no result    " + "\n".join(e.lines))
         return 2
     finally:
         _show_commands(args, vlean)
@@ -89,10 +95,10 @@ def cmd_claim(args) -> int:
                           "ref": found.ref, "bytes": len(found.data), "sha256": swarm.sha256(found.data), "how": found.how,
                           "verified": False}, indent=1))
     else:
-        print(f"claim        {loc.address}   written to {out}")
-        print(f"statement    {loc.statement}")
-        print(f"claim        {found.describe()}")
-        print(f"not verified. To check it: vlean verify {out} --address {loc.address} {Axioms.standard().flags()}")
+        say(f"claim        {loc.address}   written to {out}")
+        say(f"statement    {loc.statement}")
+        say(f"claim        {found.describe()}")
+        say(f"not verified. To check it: vlean verify {out} --address {loc.address} {Axioms.standard().flags()}")
     return 0
 
 
@@ -100,14 +106,14 @@ def cmd_pull(args) -> int:
     """Fetch a publication into the local cache, so that claims for its declarations can be opened on this machine."""
     index = open_index(args.index, url=args.bee, refresh=args.refresh)
     ceiling = args.max_bytes if args.max_bytes != swarm.DEFAULT_CEILING else pull.DEFAULT_CEILING
-    pull.pull(index, args.root.lower(), source_given=args.source, ceiling=ceiling)
+    pull.pull(index, args.root.lower(), source_given=args.source, ceiling=ceiling, say=say)
     return 0
 
 
 def cmd_index(args) -> int:
     index = open_index(args.index, url=args.bee, refresh=args.refresh, ceiling=args.max_bytes)
     if args.what == "root":
-        print(index.root)
+        say(index.root)
         return 0
     if args.what == "prove":
         if not args.key:
@@ -118,9 +124,9 @@ def cmd_index(args) -> int:
     if args.what == "names":
         hits, notes = index.named()
         for address, name, _, _ in hits:
-            print(f"{address} {name}")
+            say(f"{address} {name}")
         for note in notes:
-            print(f"quoderat: {note}", file=sys.stderr)
+            say(f"quoderat: {note}", file=sys.stderr)
         return 0
     shown = {"index": index.where, "root": index.root, "keys": {}, "publications": {}}
     for root, pub in pubs:
@@ -131,25 +137,25 @@ def cmd_index(args) -> int:
     if args.json:
         print(json.dumps(shown, indent=1))
         return 0
-    print(f"index        {index.where}")
-    print(f"root         {index.root}")
+    say(f"index        {index.where}")
+    say(f"root         {index.root}")
     for keys, rec in shown["keys"].items():
         rec = rec or {}
         probe = rec.get("probe") or {}
-        print(f"keys         {keys}   commits {', '.join(c[:8] for c in rec.get('commits', [])) or 'none recorded'}"
+        say(f"keys         {keys}   commits {', '.join(c[:8] for c in rec.get('commits', [])) or 'none recorded'}"
               + (f"   probe {probe.get('address')}" if probe else "   no probe"))
     for root, pub in pubs:
         start = "from the empty tree" if pub.get("base") is None else f"on the base {pub.get('base')}"
         tables = pub.get("tables") or {}
         origin = ", ".join(f"{k} {v}" for k, v in (pub.get("origin") or {}).items())
-        print(f"publication  {root}   {start}   {pub.get('decls', 0):,} declarations" + (f"   built from {origin}" if origin else ""))
+        say(f"publication  {root}   {start}   {pub.get('decls', 0):,} declarations" + (f"   built from {origin}" if origin else ""))
         for source in pub.get("sources") or []:
-            print(f"             source {source.get('url') or 'bzz://' + str(source.get('ref'))}   {source.get('encoding')}   "
+            say(f"             source {source.get('url') or 'bzz://' + str(source.get('ref'))}   {source.get('encoding')}   "
                   f"{source.get('bytes', 0):,} bytes   sha256 {source.get('sha256')}")
-        print(f"             claims stored: {(tables.get('claims') or {}).get('rows', 0)}, "
+        say(f"             claims stored: {(tables.get('claims') or {}).get('rows', 0)}, "
               f"with a name: {(tables.get('claim_names') or {}).get('rows', 0)}")
         if pull.cached_path(root).is_file():
-            print(f"             in your cache: {pull.cached_path(root)}")
+            say(f"             in your cache: {pull.cached_path(root)}")
     return 0
 
 
@@ -161,13 +167,13 @@ def cmd_axioms(args) -> int:
         run = vlean.hash(name, args.module, args.project, args.export)
         address = run.json.get("address")
         if run.exit != 0 or not swarm.is_hex64(address):
-            print(f"quoderat: vlean hash gave no address for {name} (exit {run.exit}): {run.reason}", file=sys.stderr)
+            say(f"quoderat: vlean hash gave no address for {name} (exit {run.exit}): {run.reason}", file=sys.stderr)
             status = 2
             continue
         out[name] = address
         if not args.json:
             same = "as this tool's table has it" if STANDARD_AXIOMS.get(address) == name else "NOT what this tool's table has"
-            print(f"{address} {name}   ({same})")
+            say(f"{address} {name}   ({same})")
     if args.json:
         print(json.dumps(out, indent=1))
     _show_commands(args, vlean)
@@ -188,8 +194,8 @@ def cmd_mirror_pub(args) -> int:
     root, record = mirror.add_publication(writer, verifier, args.file, url=args.url, packed=args.packed, origin=origin,
                                           lean=origin.get("lean"))
     head = writer.commit(f"publication {root[:12]}")
-    print(f"publication  {root}   {record['decls']:,} declarations   keys {verifier.keys}")
-    print(f"head         {head}")
+    say(f"publication  {root}   {record['decls']:,} declarations   keys {verifier.keys}")
+    say(f"head         {head}")
     return 0
 
 
@@ -209,15 +215,15 @@ def cmd_mirror_claims(args) -> int:
     chunks = set()
     for _, _, rec in made.stored:
         chunks |= swarm.split(writer.blobs.read(rec["ref"], cap=rec["bytes"]))[1]
-    print(f"asked for {len(dict.fromkeys(names))}; stored {len(made.stored)} claims, {sum(r['bytes'] for *_, r in made.stored):,} bytes, "
+    say(f"asked for {len(dict.fromkeys(names))}; stored {len(made.stored)} claims, {sum(r['bytes'] for *_, r in made.stored):,} bytes, "
           f"{len(chunks):,} distinct chunks")
     for name in made.missing:
-        print(f"not in the publication: {name}")
+        say(f"not in the publication: {name}")
     for name in made.ambiguous:
-        print(f"more than one declaration of that name in the publication: {name}")
+        say(f"more than one declaration of that name in the publication: {name}")
     for name, address, why in made.refused:
-        print(f"not accepted by the verifier, so not stored: {name} {address}: {why}")
-    print(f"head         {head}")
+        say(f"not accepted by the verifier, so not stored: {name} {address}: {why}")
+    say(f"head         {head}")
     _show_commands(args, vlean)
     return 0
 
@@ -231,9 +237,9 @@ def cmd_mirror_claim(args) -> int:
     verifier = mirror.name_verifier(vlean, args.keys_file, args.commit)
     address, root, rec = mirror.add_claim_file(writer, vlean, verifier, args.file, axioms, args.name, args.probe)
     head = writer.commit(f"claim for {address[:12]}")
-    print(f"claim        {address}   bzz://{rec['ref']}   {rec['bytes']:,} bytes   {rec['chunks']} chunks   sha256 {rec['sha256']}"
+    say(f"claim        {address}   bzz://{rec['ref']}   {rec['bytes']:,} bytes   {rec['chunks']} chunks   sha256 {rec['sha256']}"
           + ("   (the probe for these keys)" if args.probe else ""))
-    print(f"head         {head}")
+    say(f"head         {head}")
     return 0
 
 
@@ -242,11 +248,11 @@ def cmd_mirror_push(args) -> int:
     plan = mirror.plan_push(index)
     from swarmfs.stamps import depth_for_addresses
     claims = [n for what, n in plan.objects.values() if what == "claim"]
-    print(f"index        {index.where}")
-    print(f"head         {plan.root}   {len(plan.head)} blobs, {sum(n for _, n in plan.head):,} bytes, {plan.head_stamps} stamps as recordstore sends them")
-    print(f"objects      {len(plan.objects)} files ({len(claims)} claims), {plan.bytes:,} bytes, {len(plan.chunks):,} distinct chunks")
-    print(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
-    print(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
+    say(f"index        {index.where}")
+    say(f"head         {plan.root}   {len(plan.head)} blobs, {sum(n for _, n in plan.head):,} bytes, {plan.head_stamps} stamps as recordstore sends them")
+    say(f"objects      {len(plan.objects)} files ({len(claims)} claims), {plan.bytes:,} bytes, {len(plan.chunks):,} distinct chunks")
+    say(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
+    say(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
     url = (args.bee or swarm.bee_url()).rstrip("/")
     if args.batch_check or args.upload:
         import swarmfs
@@ -257,18 +263,18 @@ def cmd_mirror_push(args) -> int:
         batch = usable[0]["batchID"] if args.batch == "auto" else args.batch
         fullest, slots = mirror.bucket_fit(plan.chunks, client.stamp_buckets(batch))
         fits = fullest <= slots
-        print(f"batch        on the node at {url}: its fullest bucket would hold {fullest} of {slots} after the chunks whose addresses are known"
+        say(f"batch        on the node at {url}: its fullest bucket would hold {fullest} of {slots} after the chunks whose addresses are known"
               + ("" if fits else ": THEY DO NOT FIT"))
         if not fits:
             return 2
     if not args.upload:
-        print("nothing uploaded. --upload sends it, which spends postage: ask the batch's owner first.")
+        say("nothing uploaded. --upload sends it, which spends postage: ask the batch's owner first.")
         return 0
     signer = os.environ.get("QUODERAT_SIGNER")
     if not signer:
         raise Usage("set QUODERAT_SIGNER to the private key of the index feed")
-    owner = mirror.push(index, plan, url, signer, args.topic, args.batch)
-    print(f"readers follow it with QUODERAT_INDEX={owner}:{args.topic}")
+    owner = mirror.push(index, plan, url, signer, args.topic, args.batch, say=say)
+    say(f"readers follow it with QUODERAT_INDEX={owner}:{args.topic}")
     return 0
 
 
@@ -356,10 +362,10 @@ def main(argv=None) -> int:
     try:
         return args.func(args)
     except Usage as e:
-        print(f"quoderat: {e}", file=sys.stderr)
+        say(f"quoderat: {e}", file=sys.stderr)
         return 2
     except (IndexProblem, VleanUnavailable, WireError, mirror.MirrorProblem, pull.PullProblem, swarm.FetchError) as e:
-        print(f"quoderat: {e}", file=sys.stderr)
+        say(f"quoderat: {e}", file=sys.stderr)
         return 2
 
 
