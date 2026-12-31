@@ -17,7 +17,7 @@ The name is *quod erat*, "which was". Euclid's proofs end *quod erat demonstrand
 
 ## Where we are
 
-**Phase 0, not started (2026-12-31).** No code exists. Nothing in these documents has been run through `vlean`. Every VLean fact was read from its repository at commit `5be3cca` (2026-12-30; `main` has since gained only its licence, as `47a8e7a` on 2026-12-31), from its blog post of 2026-12-27, and from the open pull requests of `zksecurity/vlean` and `zksecurity/leap`. None has been reproduced. S1 reproduces the basics first.
+**Phase 0, begun on 2026-12-31.** S0, the paper check, is done: [spikes/s0/RESULTS.md](spikes/s0/RESULTS.md). The spikes test VLean at `47a8e7a`, cloned to `../vlean`. No code exists beyond the spikes. Nothing in these documents has been run through `vlean` yet. Every VLean fact was read from its repository at commit `5be3cca` (2026-12-30; `main` has since gained only its licence, as `47a8e7a` on 2026-12-31), from its blog post of 2026-12-27, and from the open pull requests of `zksecurity/vlean` and `zksecurity/leap`. None has been reproduced. S1 reproduces the basics first.
 
 The documents were written on 2026-12-31 and revised the same day after a second reading of upstream. The first commit is the handoff as written; the second is the revision. [docs/CONTEXT.md](docs/CONTEXT.md) §4 lists what changed and why. Entries in DECISIONS.md marked *proposed* are recommendations, not decisions.
 

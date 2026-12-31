@@ -125,7 +125,7 @@ The first commit of this repository holds the documents as they were handed over
 Before each spike (S0 does this):
 
 - `zksecurity/vlean`: the head of `main`; our issue, vlean#101, and any answer to it; #93 (claims version 2), #94 (the local index), #92, #100 (proving on a GPU machine, which fetches Mathlib's proof through Git LFS), #97 (names in addresses). The licence, vlean#99, merged on 2026-12-31.
-- `zksecurity/leap`: the branch `vlean-main`, and the line in `lab/ideas/vlean/plan.md` about where users get VLean and Mathlib's proof.
+- `zksecurity/leap`: the branch `vlean-main`, the line in `lab/ideas/vlean/plan.md` about where users get VLean and Mathlib's proof, and leap#1669 (proving on another machine), whose notes repeat it.
 - `argumentcomputer/ix`: whether its proofs and environments are published as files (not on 2026-12-31, §2.2); whether `ix margin` learns to bind one theorem of a large library to a certificate; whether `ix elab` comes to tie a statement to an address; and whether `ix dev net` grows into a service.
 - Palomar and QED: any mention of succinct proofs or claims in an entry.
 - Lean releases: which version Mathlib and the registries' entries are on, against the version VLean's keys serve.

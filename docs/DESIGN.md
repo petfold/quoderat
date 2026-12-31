@@ -197,7 +197,7 @@ What each costs, in chunks and in the smallest batch that holds it at swarmfs's 
 | (a) for every declaration | 1,480,000 | 22 | 551 | 46 |
 | The first draft's index, a record per declaration and per name | 1,630,000 | 22 | 551 | 46 |
 
-Three of these inputs are guesses until S2: the uncompressed size of Mathlib's publication (taken as 400 MB), the length of names, and the row layouts. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. It moves: on 2026-12-31 a node reported 164,104 PLUR per chunk per block, which is 2.8 × 10⁹ a day and would make every xBZZ figure here about a fifth lower. Take the chunks and the depths as the result and the xBZZ columns as one season's rate. S0 and S3 ask the network again.
+Three of these inputs are guesses until S2: the uncompressed size of Mathlib's publication (taken as 400 MB), the length of names, and the row layouts. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. It moves: on 2026-12-31 a node reported 164,104 PLUR per chunk per block, which is 2.8 × 10⁹ a day and would make every xBZZ figure here about a fifth lower. Take the chunks and the depths as the result and the xBZZ columns as one season's rate. S0 asked the network again that afternoon and got 163,677: the same chunks and depths, and 13.5, 54, 108, 217 and 433 xBZZ a year for depths 17, 19, 20, 21 and 22 ([spikes/s0/RESULTS.md](../spikes/s0/RESULTS.md)). S3 asks once more.
 
 Each step of depth doubles the price. One batch of depth 20 holds everything needed to serve a claim for any Mathlib declaration. No form that stores a claim or a record per declaration fits below depth 22.
 

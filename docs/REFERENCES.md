@@ -21,6 +21,7 @@ Read on or before 2026-12-31. Commit hashes say which state was read. The last s
 - Leap, the Lean toolchain that consumes claims (Apache-2.0): https://github.com/zksecurity/leap
   - design notes on the branch `vlean-main`: https://github.com/zksecurity/leap/tree/vlean-main/lab/ideas/vlean — `succinct.md`, `plan.md`, `lean-versions.md`
   - leap#1656 and leap#1657, open — the kernel takes a claim in place of a proof; a small file replaces a theorem's proof
+  - leap#1669, a draft — `leap succinct prove --gpu HOST` proves on another machine: https://github.com/zksecurity/leap/pull/1669
 - The compact formalisation the Riemann hypothesis example was built from: https://github.com/lsernau/grh-lean (published 2026-11-25, Apache-2.0). VLean's example pins a fork, https://github.com/gio54321/grh-lean, at `13a36bd2`.
 - con-leche, the checker whose model of Lean terms VLean's soundness argument uses: https://github.com/leanprover/con-leche
 - "PQAI #1: One hash to rule them all", Ethereum Foundation blog, 2026-11-24 — recommends Keccak-256 over Poseidon and Poseidon2 for Ethereum's own hash-based cryptography; neither full-round version is broken: https://blog.ethereum.org/2026/11/24/pqai-1

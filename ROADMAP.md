@@ -2,7 +2,7 @@
 
 Each phase ends at a gate that decides whether the next is worth building. Phase 0 is days of work, not weeks. Details: [docs/DESIGN.md](docs/DESIGN.md), [docs/SPIKES.md](docs/SPIKES.md). What upstream is doing, and why the plan was revised on 2026-12-31: [docs/CONTEXT.md](docs/CONTEXT.md).
 
-**Current phase: 0, not started.**
+**Current phase: 0, begun on 2026-12-31.**
 
 ## Phase 0 — Find out whether the slice works
 
@@ -17,7 +17,7 @@ Owner's tasks:
 
 Spikes, in the order they run:
 
-- [ ] S0 — paper checks: upstream's state, the VLean commit to test, the storage forms priced in chunks
+- [x] S0 — paper checks: upstream's state, the VLean commit to test, the storage forms priced in chunks ([results](spikes/s0/RESULTS.md), 2026-12-31)
 - [ ] S1 — build `vlean`, verify the published Riemann hypothesis claim on a CPU, name the verifier's keys, run the comparator
 - [ ] S2 — anatomy of a publication: sizes, record counts, the cost of opening one theorem, listing every declaration, the digest tree
 - [ ] S6 — path-only opening: is a claim we assemble accepted, when copied, when padded and when composed from tree digests?
