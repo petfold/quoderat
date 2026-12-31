@@ -177,7 +177,7 @@ A writer holds the index feed's key and a postage batch.
 - `quoderat mirror FILE...` uploads publications and their bases, or lists them by URL, writes the `pub` records with the `origin` the operator states, and builds the tables by reading each file once, line by line.
 - **Claims are made in batches and stored aligned** (§8). `vlean open` takes many selectors in one call, and the writer splits the result into one claim per opening. Or it composes each opening from the leaf's line and the tree file, which gives the same bytes without opening the publication (S6). Either way `vlean verify` checks a claim before it is recorded.
 - **The claim cache.** When a writer resolves a claim that was not cached, it uploads the claim and records it. A cached claim needs no trust, since it is checked on every use, so a bad entry only wastes a fetch.
-- **The first set** (D16): the Riemann hypothesis claim, and a claim for each declaration that Mathlib's own `docs/100.yaml` names for Freek Wiedijk's hundred theorems and that the publication holds as a theorem or a definition. S6 built it on local disk: 87 of the 105 declarations named at Mathlib `v4.36.0`, for 64 of the hundred, each accepted by `vlean verify`. 16 of the others are in Mathlib's archive, which the publication does not cover, and 2 are inductive types. With the published claim that is 88 claims in 514 chunks, with names people already know.
+- **The first set** (D16): the Riemann hypothesis claim, and a claim for each declaration that Mathlib's own `docs/100.yaml` names for Freek Wiedijk's hundred theorems and that the publication holds as a theorem or a definition. S6 built it on local disk: 87 of the 105 declarations named at Mathlib `v4.36.0`, for 64 of the hundred, each accepted by `vlean verify`. 16 of the others are in Mathlib's archive, which the publication does not cover, and 2 are inductive types. With the published claim that is 88 claims in 514 chunks, with names people already know. Peter chose the wider set on 2026-12-31: the declarations of Mathlib's longer list, `docs/1000.yaml`, as well, 307 claims in 1,171 chunks, which fit the same batch of depth 17 by their addresses. If the index's chunks push them out of it, the set falls back to the hundred theorems.
 - **One writer per feed.** Several operators means several feeds, not shared keys.
 
 ## 8. Opening without the library
@@ -195,7 +195,7 @@ What each costs, in chunks and in the smallest batch that holds it at swarmfs's 
 
 | Stored | Chunks | Batch depth | xBZZ a year | xBZZ a month |
 |---|---|---|---|---|
-| (a) for the first set of claims (D16), with the publications listed by upstream's URL: 514 as built in S6, where 577 had been estimated | 514 | 17 | 17 | 1.4 |
+| (a) for the first set of claims (D16), with the publications listed by upstream's URL: 1,171 as built in S6 from both of Mathlib's lists, 514 from the hundred theorems alone, where 577 had been estimated | 1,171 | 17 | 17 | 1.4 |
 | Both publications as published | 36,814 | 19 | 69 | 5.7 |
 | The same with the two tables of §5, as S4 measured them | 44,100 | 19 | 69 | 5.7 |
 | The same with (c) and the Mathlib publication uncompressed | 148,500 | 20 | 138 | 11.5 |
