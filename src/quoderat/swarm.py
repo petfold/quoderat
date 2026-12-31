@@ -13,6 +13,7 @@ tests read and what a mirror is built in before any of it is uploaded.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import pathlib
 import re
@@ -130,8 +131,8 @@ class BeeBlobs:
         try:
             with urllib.request.urlopen(urllib.request.Request(f"{self.url}/bytes/{ref}", headers=headers), timeout=self.timeout) as r:
                 data = r.read(want)
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            raise FetchError(f"fetch failed: {ref} from {self.url}: {e}") from None
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+            raise FetchError(f"fetch failed: {ref} from {self.url}: {e or type(e).__name__}") from None
         if len(data) > cap:
             raise FetchError(f"fetch refused: {ref} is larger than the {cap:,} bytes allowed for it")
         self.counted.note(len(data))
@@ -162,10 +163,13 @@ def fetch(blobs, rec, what: str, cache: pathlib.Path | None = None, ceiling: int
     if sha256(data) != rec["sha256"]:
         raise FetchError(f"{what}: the SHA-256 of the fetched bytes does not match its record")
     if cached:
-        cache.mkdir(parents=True, exist_ok=True)
-        tmp = cached.with_name(cached.name + f".tmp{os.getpid()}")
-        tmp.write_bytes(data)
-        os.replace(tmp, cached)
+        try:                            # the cache saves a fetch next time; a home that cannot be written costs only that
+            cache.mkdir(parents=True, exist_ok=True)
+            tmp = cached.with_name(cached.name + f".tmp{os.getpid()}")
+            tmp.write_bytes(data)
+            os.replace(tmp, cached)
+        except OSError:
+            pass
     return data, blobs.where
 
 

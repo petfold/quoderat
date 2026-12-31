@@ -128,8 +128,10 @@ class Report:
     before: str | None = None
     after: str | None = None
     verifier: str | None = None
-    keys: str | None = None
+    keys: str | None = None            # of the verifier that ran, where this machine knows them; never the index's word
+    keys_recorded: str | None = None   # the keys the index records the claim under: the index's word
     claim: Found | None = None
+    error: object = None               # the exception, when the report is of a fault in this program
     reason: list = field(default_factory=list)
     fetched: Counted | None = None
     seconds: float | None = None
@@ -165,7 +167,7 @@ class Report:
         if self.result == "accepted":
             out.update(axioms=[{"address": a, "name": STANDARD_AXIOMS.get(a)} for a in self.axioms], allowed=self.allowed,
                        before=self.before, after=self.after)
-        out.update(verifier=self.verifier, keys=self.keys)
+        out.update(verifier=self.verifier, keys=self.keys, keys_recorded=self.keys_recorded)
         if self.claim:
             out["claim"] = {"ref": self.claim.ref, "file": self.claim.path, "bytes": len(self.claim.data),
                             "sha256": swarm.sha256(self.claim.data), "how": self.claim.how}
@@ -184,19 +186,25 @@ def _origin(pub: dict) -> str:
     return said or "an origin its record does not state"
 
 
+def declarations(pub: dict) -> str:
+    """How many declarations a publication's record says it has, for a sentence."""
+    n = pub.get("decls")
+    return f"{n:,} declarations" if type(n) is int else "declarations"
+
+
 def project_pins(project) -> str | None:
     """What a Lean project pins, for the report of a miss: its toolchain and its Mathlib revision. Best effort."""
     said = []
     root = pathlib.Path(project)
     try:
-        said.append("lean " + (root / "lean-toolchain").read_text().strip().split(":")[-1].lstrip("v"))
-    except OSError:
+        said.append("lean " + (root / "lean-toolchain").read_text()[:200].strip().split(":")[-1].lstrip("v"))
+    except (OSError, ValueError):
         pass
     try:
         for package in json.loads((root / "lake-manifest.json").read_text()).get("packages", []):
             if package.get("name") == "mathlib":
-                said.append(f"mathlib {package.get('inputRev') or package.get('rev')}")
-    except (OSError, ValueError, AttributeError):
+                said.append(f"mathlib {str(package.get('inputRev') or package.get('rev'))[:80]}")
+    except (OSError, ValueError, AttributeError, TypeError, RecursionError):
         pass
     return ", ".join(said) or None
 
@@ -244,14 +252,13 @@ class Resolver:
                 unread = bool(notes)
         except IndexProblem as e:
             raise NoResult(str(e)) from None
-        said_by = "the index"
+        said_by, looked = "the index", 0
         if not hits:
-            hits, more = self._named_in_cache(sel)
+            hits, more, looked = self._named_in_cache(sel)
             notes += more
             said_by = "a publication in your cache"
         addresses = sorted({address for address, *_ in hits})
         if not addresses:
-            looked = len(self._cached())
             also = f", and no declaration of that name is in the {looked} publication{'' if looked == 1 else 's'} in your cache" if looked else ""
             first = (f"no claim was found for a declaration called {sel}, and part of the index could not be read" if unread
                      else f"the index names no claim for a declaration called {sel}")
@@ -286,19 +293,19 @@ class Resolver:
                     and any(isinstance(s, dict) and s.get("url") for s in pub.get("sources") or [])]
         except IndexProblem:
             return []
-        lines = [f"not looked for among the {pub.get('decls', 0):,} declarations of the publication {root}: it is not in your cache, "
+        lines = [f"not looked for among the {declarations(pub)} of the publication {root}: it is not in your cache, "
                  f"and `quoderat pull {root}` fetches it" for root, pub in pubs[:4]]
         if len(pubs) > 4:
             lines.append(f"nor in {len(pubs) - 4} more publications the index lists (`quoderat index show`)")
         return lines
 
     def _named_in_cache(self, name: str) -> tuple:
-        """The leaves with this display name in the cached publications: ([(address, name, root, pub)], notes).
+        """The leaves with this display name in the cached publications: ([(address, name, root, pub)], notes, how many were read).
 
         One pass over each file, which also checks it against its record. A name here is the publisher's
         word and a lookup hint, as in the index.
         """
-        hits, notes = [], []
+        hits, notes, looked = [], [], 0
         for root, pub in self._cached():
             path = pull.cached_path(root)
             try:
@@ -310,8 +317,9 @@ class Resolver:
             if (scanned.bytes, scanned.sha256) != (plain.get("bytes"), plain.get("sha256")):
                 notes.append(f"the cached publication {root} does not match its record: pull it again")
                 continue
+            looked += 1
             hits += [(address, name, root, pub) for address in sorted(set(scanned.found.get(name, [])))]
-        return hits, notes
+        return hits, notes, looked
 
     def _computed(self, req: Request) -> Located:
         """The address of the user's own statement, from `vlean hash`. Only `address` and `kind` are taken (D15)."""
@@ -500,11 +508,11 @@ class Resolver:
         except (IndexProblem, FetchError, VleanUnavailable) as e:
             return None, str(e), []
 
-    def _rejection(self, by: str, verdict: Verdict, loc: Located, found: Found, tmp: pathlib.Path, base: dict) -> Report:
+    def _rejection(self, by: str, verdict: Verdict, loc: Located, found: Found, tmp: pathlib.Path, base: dict, also=()) -> Report:
         """A rejection is reported as one only if this verifier accepts the probe for the claim's keys (D6, THREATS T4)."""
         has_keys, why, commits = self._probe(found.keys, tmp)
         if has_keys:
-            return Report("rejected", reason=[f"by {by}: {verdict.reason}", NOT_A_VERDICT], **base)
+            return Report("rejected", reason=[f"by {by}: {verdict.reason}", *also, NOT_A_VERDICT], **base)
         if has_keys is False:
             raise NoResult(f"verifier keys do not match: this verifier also rejects the probe claim recorded for keys {found.keys}",
                            *([f"build vlean at commit {commits[0]} to check claims made under those keys"] if commits else []),
@@ -519,8 +527,14 @@ class Resolver:
             report = self._check(req)
         except NoResult as e:
             report = Report("no result", reason=e.lines)
-        except (VleanUnavailable, IndexProblem) as e:
+        except (VleanUnavailable, IndexProblem, FetchError, wire.WireError, pull.PullProblem) as e:
             report = Report("no result", reason=str(e).split("\n"))
+        except Usage:
+            raise
+        except Exception as e:      # a fault here, or input in a shape nobody foresaw. Never a verdict, and never exit status 1
+            report = Report("no result", error=e, reason=[
+                f"quoderat failed and has no answer ({type(e).__name__}: {e})",
+                "this is a fault in quoderat or in what it was given, and not a verdict on any statement; -v shows where"])
         report.fetched, report.seconds, report.commands = self.counted, time.perf_counter() - started, list(self.vlean.commands)
         return report
 
@@ -531,33 +545,44 @@ class Resolver:
         found = self.find(loc, req)
         local = self.vlean.identity()
         if local.keys:
-            verifier, keys = local.describe(), local.keys
+            verifier = local.describe()
         elif found.keys:
-            verifier, keys = f"vlean (commit and keys not known on this machine); the index records the claim under keys {found.keys}", found.keys
+            verifier = f"vlean (commit and keys not known on this machine); the index records the claim under keys {found.keys}"
         else:
-            verifier, keys = Verifier(local.binary).describe(), None
+            verifier = Verifier(local.binary).describe()
         allowed = req.axioms.addresses
         base = dict(address=loc.address, name=loc.name if loc.provenance == "computed" else None, provenance=loc.provenance,
-                    statement=loc.statement, verifier=verifier, keys=keys, claim=found)
+                    statement=loc.statement, verifier=verifier, keys=local.keys, keys_recorded=found.keys, claim=found)
         with tempfile.TemporaryDirectory(prefix="quoderat-") as scratch:
             tmp = pathlib.Path(scratch)
             path = tmp / "claim.vclaim"
             path.write_bytes(found.data)
-            compared = False
+            compared, c = False, None
             if loc.provenance == "computed":
                 # The claim opens the address `vlean hash` gave (checked in find), so the comparator is never
                 # handed a claim for another address: it would answer `rejected` for what is a miss (D15, T15).
                 config = tmp / "comparator.json"
                 config.write_text(json.dumps(comparator_config(req.module or "Challenge", loc.name, req.axioms.names)))
                 c = self.vlean.comparator(path, config, req.project or ".", req.export)
-                if c.rejected:
-                    return self._rejection("vlean comparator", c, loc, found, tmp, base)
-                if not c.accepted:
+                if not c.accepted and not c.rejected:
                     raise NoResult(f"vlean comparator gave neither an acceptance nor a rejection (exit {c.exit}): {c.reason}")
-                compared = True
+                compared = c.accepted
             v = self.vlean.verify(path, loc.address, allowed)
+            if c is not None and c.rejected:
+                # The comparator answers `rejected` for a claim it will not take, and also for a statement, a project or
+                # a list of axioms it cannot use, and does not say which. `vlean verify` looks at the claim file alone,
+                # so a rejection is reported only when it rejects too (PROTOCOL §8).
+                said = f"vlean comparator did not take the claim for your statement (exit {c.exit}): {c.reason}"
+                if v.rejected and "requires --export" not in v.reason:
+                    return self._rejection("vlean verify", v, loc, found, tmp, base, also=[f"and by vlean comparator: {c.reason}"])
+                if v.accepted:
+                    raise NoResult(said, "vlean verify, which looks at the claim file alone, does not reject it: the comparator's objection is to "
+                                         "the statement, the project or the permitted axioms, or to how the claim matches them. "
+                                         "It is not reported as a rejection of the claim",
+                                   f"`quoderat check address={loc.address}` reports on the claim by its address alone")
+                raise NoResult(said, f"vlean verify, which looks at the claim file alone, gave no rejection of it either (exit {v.exit}): {v.reason}")
             if v.unconditional_for(loc.address, allowed):
-                return Report("accepted", axioms=sorted(v.entry(loc.address)["axioms"]), allowed=req.axioms.label,
+                return Report("accepted", axioms=v.axioms_of(loc.address), allowed=req.axioms.label,
                               before=v.before, after=v.after, **base)
             if v.accepted:
                 raise NoResult(f"not an unconditional proof: {v.shortfall(loc.address, allowed)}",

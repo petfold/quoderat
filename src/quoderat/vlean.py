@@ -16,7 +16,9 @@ import os
 import pathlib
 import shlex
 import shutil
+import signal
 import subprocess
+import time
 from dataclasses import dataclass, field
 
 # The root of the empty tree under hash version 6 (VLEAN.md §3; S1 saw the verifier report it).
@@ -39,6 +41,51 @@ class VleanUnavailable(Exception):
     """The binary could not give an answer: it is missing, or it did not finish in time."""
 
 
+def _hex64(value) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _end(p: subprocess.Popen, grace: float = 3.0) -> None:
+    """End a run and every process it started: asked first, then killed. The run has a session of its own."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(p.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            break
+        until = time.monotonic() + grace
+        while _alive(p.pid) and time.monotonic() < until:
+            p.poll()                  # the run itself is taken off the table, so that its group can empty
+            time.sleep(0.05)
+        if not _alive(p.pid):
+            break
+    for stream in (p.stdout, p.stderr):
+        try:
+            stream.close()
+        except (OSError, ValueError, AttributeError):
+            pass
+    try:
+        p.wait(timeout=grace)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+
+
+def _alive(group: int) -> bool:
+    """Is any process of this group still there?"""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _axioms(entry: dict) -> list | None:
+    """The axiom addresses of one entry of `proven`, or None if it does not hold a list of them."""
+    axioms = entry.get("axioms")
+    return axioms if isinstance(axioms, list) and all(isinstance(a, str) for a in axioms) else None
+
+
 @dataclass
 class Run:
     """One finished run of the binary."""
@@ -53,7 +100,7 @@ class Run:
     def json(self) -> dict:
         try:
             out = json.loads(self.stdout)
-        except ValueError:
+        except (ValueError, RecursionError):
             return {}
         return out if isinstance(out, dict) else {}
 
@@ -76,14 +123,23 @@ class Verdict:
     before: str | None = None
     after: str | None = None
     proven: list = field(default_factory=list)
+    odd: str | None = None            # what in the JSON was not of the shape VLEAN.md §6 gives it
 
     @classmethod
     def of(cls, run: Run) -> "Verdict":
+        """Read the JSON strictly. What is not of the expected shape is never read as support for an acceptance."""
         v = run.json
         initial = v.get("initial") if isinstance(v.get("initial"), dict) else {}
-        proven = v.get("proven") if isinstance(v.get("proven"), list) else []
-        return cls(run, v.get("result"), v.get("conditional"), initial.get("basis"), v.get("assumed_axioms_missing_self"),
-                   v.get("before"), v.get("after"), [p for p in proven if isinstance(p, dict)])
+        listed = v.get("proven") if isinstance(v.get("proven"), list) else []
+        proven = [p for p in listed if isinstance(p, dict) and _hex64(p.get("address"))]
+        before, after = (v.get(k) if _hex64(v.get(k)) else None for k in ("before", "after"))
+        odd = None
+        if len(proven) != len(listed):
+            odd = "an entry of `proven` has no address of 64 hexadecimal digits"
+        elif v.get("result") == "accepted" and not (before and after):
+            odd = "the before and after roots are not both 64 hexadecimal digits"
+        return cls(run, v.get("result") if isinstance(v.get("result"), str) else None, v.get("conditional"), initial.get("basis"),
+                   v.get("assumed_axioms_missing_self"), before, after, proven, odd)
 
     @property
     def exit(self) -> int:
@@ -102,24 +158,26 @@ class Verdict:
     def rejected(self) -> bool:
         return self.exit == 1 and self.result == "rejected"
 
-    def entry(self, address: str) -> dict | None:
-        for p in self.proven:
-            if p.get("address") == address:
-                return p
-        return None
+    def entries(self, address: str) -> list:
+        """Every entry of `proven` for an address. The verifier writes one; nothing here relies on that."""
+        return [p for p in self.proven if p.get("address") == address]
+
+    def axioms_of(self, address: str) -> list:
+        """The axioms the address rests on, as the verifier listed them."""
+        return sorted({a for p in self.entries(address) for a in _axioms(p) or []})
 
     def unconditional_for(self, address: str, allowed) -> bool:
         """An unconditional acceptance of `address`, as VLEAN.md §6 defines it.
 
         Exit 0, result accepted, not conditional, from the empty tree, nothing
         assumed, the address proven and not a premise, its axioms within those
-        allowed. Anything else is not one, whatever the result field says.
+        allowed. Anything else is not one, whatever the result field says. If
+        the address is listed more than once, every listing must pass.
         """
-        mine = self.entry(address)
+        mine = self.entries(address)
         return bool(
-            self.accepted and self.conditional is False and self.basis == "empty" and self.missing_self == []
-            and mine is not None and mine.get("premise") is False
-            and isinstance(mine.get("axioms"), list) and set(mine["axioms"]) <= set(allowed))
+            self.accepted and self.odd is None and self.conditional is False and self.basis == "empty" and self.missing_self == []
+            and mine and all(p.get("premise") is False and _axioms(p) is not None and set(_axioms(p)) <= set(allowed) for p in mine))
 
     def shortfall(self, address: str, allowed) -> str:
         """Why an accepted result is not an unconditional acceptance of `address`, in the verifier's own fields."""
@@ -130,18 +188,22 @@ class Verdict:
             said.append(f"initial.basis: {json.dumps(self.basis)}")
         if self.missing_self != []:
             said.append(f"assumed_axioms_missing_self: {json.dumps(self.missing_self)}")
-        mine = self.entry(address)
-        if mine is None:
+        if self.odd:
+            said.append(self.odd)
+        mine = self.entries(address)
+        if not mine:
             said.append("the address is not among those proven")
-        else:
-            if mine.get("premise") is not False:
+        for p in mine:
+            if p.get("premise") is not False:
                 said.append("the address is a premise, not a conclusion")
-            axioms = mine.get("axioms")
-            if not isinstance(axioms, list):
+            axioms = _axioms(p)
+            if axioms is None:
                 said.append("no axiom list for the address")
             elif not set(axioms) <= set(allowed):
                 said.append("axioms outside those allowed: " + ", ".join(sorted(set(axioms) - set(allowed))))
-        return "; ".join(said)
+        if len(mine) > 1:
+            said.append(f"the address is listed {len(mine)} times")
+        return "; ".join(dict.fromkeys(said))
 
 
 @dataclass
@@ -163,7 +225,9 @@ class Vlean:
     """Runs the binary named by QUODERAT_VLEAN, or `vlean` on PATH. Every call passes --json and has a timeout."""
 
     def __init__(self, binary: str | None = None, timeout: float = 120.0, build_timeout: float = 1800.0):
-        self.binary = binary or os.environ.get("QUODERAT_VLEAN") or "vlean"
+        given = binary or os.environ.get("QUODERAT_VLEAN") or "vlean"
+        # A path is made absolute once: the comparator runs in the user's project, where a relative path would point elsewhere.
+        self.binary = os.path.abspath(given) if os.sep in given or (os.altsep and os.altsep in given) else given
         self.timeout = timeout
         self.build_timeout = build_timeout
         self.commands = []            # every command line run, for --show-command
@@ -173,14 +237,24 @@ class Vlean:
         self.commands.append(("cd " + shlex.quote(str(cwd)) + " && " if cwd else "") + shlex.join(full))
         limit = self.timeout if timeout is None else timeout
         try:
-            p = subprocess.run(full, capture_output=True, text=True, timeout=limit, cwd=cwd, stdin=subprocess.DEVNULL)
+            # A session of its own: `vlean hash` starts a Lake build, which is a tree of processes, and a timeout
+            # has to end the tree. Killing `vlean` alone leaves the build running for hours.
+            p = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=cwd,
+                                 start_new_session=True)
         except FileNotFoundError:
             raise VleanUnavailable(f"the vlean binary is missing: {self.binary}") from None
-        except PermissionError:
-            raise VleanUnavailable(f"the vlean binary cannot be run: {self.binary}") from None
+        except OSError as e:          # not permitted, not a program for this machine, a directory that is gone
+            raise VleanUnavailable(f"the vlean binary cannot be run: {self.binary}: {e.strerror or e}") from None
+        try:
+            out, err = p.communicate(timeout=limit)
         except subprocess.TimeoutExpired:
-            raise VleanUnavailable(f"vlean {argv[0]} did not finish in {limit:g} s") from None
-        return Run(full, str(cwd) if cwd else None, p.returncode, p.stdout, p.stderr)
+            _end(p)
+            raise VleanUnavailable(f"vlean {argv[0]} did not finish in {limit:g} s, and was stopped with everything it had started") from None
+        except BaseException:         # Ctrl-C, or anything else: nothing the run started is left behind
+            _end(p)
+            raise
+        # What the binary prints is text for a report at most: bytes that are not UTF-8 are shown as such, not died on.
+        return Run(full, str(cwd) if cwd else None, p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
 
     # -- the commands quoderat uses ---------------------------------------------
 
@@ -236,7 +310,10 @@ class Vlean:
         for parent in real.parents:
             keys_file = parent / KEYS_FILE
             if keys_file.is_file():
-                keys = hashlib.sha256(keys_file.read_bytes()).hexdigest()
+                try:
+                    keys = hashlib.sha256(keys_file.read_bytes()).hexdigest()
+                except OSError:
+                    break
                 commit = None
                 try:
                     p = subprocess.run(["git", "-C", str(parent), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10)

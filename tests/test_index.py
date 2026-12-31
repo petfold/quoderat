@@ -155,3 +155,36 @@ def test_a_lying_table_record_is_a_note_not_a_crash(tmp_path):
     assert found == [] and "SHA-256" in notes[0]
     found, notes = index.named("x")
     assert found == [] and "does not give" in notes[0]
+
+
+@pytest.mark.parametrize("tables", [[1], "x", 5, {"claims": "x", "claim_names": [1]}, {"claims": {"ref": 5}, "claim_names": {}}])
+def test_tables_of_another_shape_are_a_note_not_a_miss(tmp_path, tables):
+    writer = build(tmp_path / "idx")
+    writer.add_claims(ROOT, {A1: (claim_bytes(A1), "x")})
+    writer.records.put(ix.PUB + ROOT, dict(writer.records.get(ix.PUB + ROOT), tables=tables))
+    writer.commit("lies")
+    index = open_index(str(tmp_path / "idx"))
+    for found, notes in (index.claims_for(A1), index.named("x")):
+        assert found == [] and "does not give" in notes[0]
+
+
+def test_a_record_is_taken_in_the_shape_the_protocol_gives_it():
+    """Whatever a record holds, a reader meets only fields of the documented types (PROTOCOL §3)."""
+    good = {"url": "https://example.org/a.gz", "bytes": 3, "sha256": "ab" * 32, "encoding": "gzip"}
+    pub = ix.shaped_publication({
+        "before": 5, "base": ["x"], "keys": "zz", "wire": "1", "hash": True, "decls": "many", "plain": {"bytes": -1, "sha256": "ab" * 32},
+        "sources": [5, "x", None, {"url": 5}, dict(good, bytes="3"), dict(good, encoding="GZIP\n"), dict(good, url="https://example.org/a b"),
+                    dict(good, url="https://example.org/\u2800"), dict(good, encoding="zstd", member=["x"]), good],
+        "origin": {"lean": "4.36.0\n  accepted   x", 5: "x", "n": 7, "deep": {"a": [1]}, "none": None}, "tables": None, "added": 5})
+    assert pub == {"before": None, "base": None, "keys": None, "wire": None, "hash": None, "decls": None, "plain": None,
+                   "sources": [dict(good, encoding="zstd"), good],
+                   "origin": {"lean": "4.36.0 accepted x", "n": "7", "deep": '{"a": [1]}'}, "tables": {}, "added": None}
+    for odd in (5, "x", [1], None):
+        assert ix.shaped_publication({"sources": odd, "origin": odd})["sources"] == []
+        assert ix.shaped_publication({"sources": odd, "origin": odd})["origin"] == {}
+    keys = ix.shaped_keys({"commits": [5, "47a8e7ae", "not hex", None], "lean": "4.36.0", "advisories": 5, "probe": "x"})
+    assert keys == {"commits": ["47a8e7ae"], "lean": ["4.36.0"], "advisories": [], "probe": None}
+    probe = {"address": A1, "ref": "cd" * 32, "bytes": 9, "sha256": "ab" * 32}
+    assert ix.shaped_keys({"commits": 5, "probe": dict(probe, extra=[1])}) == {"commits": [], "lean": [], "advisories": [], "probe": probe}
+    assert ix.shaped_keys({"probe": dict(probe, address="zz")})["probe"] is None
+    assert ix.shaped_keys({"probe": dict(probe, bytes=None)})["probe"] is None

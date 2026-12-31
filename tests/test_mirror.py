@@ -58,7 +58,7 @@ def test_a_publication_is_listed_not_stored(setup, tmp_path):
                                   "sha256": swarm.sha256(packed.read_bytes()), "encoding": "gzip"}]
     index = open_index(str(tmp_path / "idx"))
     assert index.publication(ROOT)["origin"] == {"lean": "4.36.0", "mathlib": "v4.36.0"}
-    assert index.keys_record(keys) == {"commits": [COMMIT], "lean": ["4.36.0"], "advisories": []}
+    assert index.keys_record(keys) == {"commits": [COMMIT], "lean": ["4.36.0"], "advisories": [], "probe": None}
     assert not (tmp_path / "idx" / "objects").exists()            # no byte of the publication went into the store
 
 

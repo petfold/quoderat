@@ -1,8 +1,10 @@
 """pull.py: a publication into the local cache, checked against its record. No network: the addresses are stand-ins."""
 
 import gzip
+import http.server
 import io
 import tarfile
+import threading
 
 import pytest
 
@@ -42,14 +44,15 @@ def listed(tmp_path, fake):
 
 
 class Web:
-    """Stands in for urlopen: serves what it was given, and remembers what was asked."""
+    """Stands in for the network: serves what it was given, and remembers what was asked and under which rule."""
 
     def __init__(self, monkeypatch, pages: dict):
-        self.pages, self.asked = pages, []
-        monkeypatch.setattr(pull.urllib.request, "urlopen", self.open)
+        self.pages, self.asked, self.https_only = pages, [], []
+        monkeypatch.setattr(pull, "_get", self.open)
 
-    def open(self, url, timeout=None):
+    def open(self, url, https_only):
         self.asked.append(url)
+        self.https_only.append(https_only)
         if url not in self.pages:
             raise pull.urllib.error.URLError("no such page")
         return io.BytesIO(self.pages[url])
@@ -229,3 +232,133 @@ def test_the_command(listed, monkeypatch, capsys):
     assert "lists no publication" in capsys.readouterr().err
     pull.cached_path(ROOT).unlink()
     assert main(["pull", ROOT, "--from", str(packed)] + common) == 0 and pull.cached_path(ROOT).read_bytes() == PLAIN
+
+
+# ---------------------------------------------------------------- found by the review of 2026-12-31
+
+def served(tmp_path, monkeypatch, data: bytes, encoding: str, member=None):
+    """An index whose record names `data` as the file its source serves, and a web that serves just that."""
+    def lie(pub, writer):
+        source = {"url": URL, "bytes": len(data), "sha256": swarm.sha256(data), "encoding": encoding}
+        pub["sources"] = [dict(source, member=member) if member else source]
+        writer.records.put(ix.PUB + ROOT, pub)
+
+    index = record(tmp_path, lie)
+    Web(monkeypatch, {URL: data})
+    return index
+
+
+def sparse_tar() -> bytes:
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz", format=tarfile.PAX_FORMAT) as tar:
+        info = tarfile.TarInfo("Lib.vlean.txt")
+        info.size = len(PLAIN)
+        info.pax_headers = {"GNU.sparse.map": "x,y"}
+        tar.addfile(info, io.BytesIO(PLAIN))
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("data, encoding, said", [
+    (gzip.compress(PLAIN)[:10] + b"\xff" * 200, "gzip", "could not be unpacked as gzip"),
+    (gzip.compress(PLAIN)[:-12], "gzip", "could not be unpacked as gzip"),
+    (b"\x1f\x8b", "gzip", "could not be unpacked as gzip"),
+    (gzip.compress(PLAIN)[:10] + b"\xff" * 200, "tar+gzip", "could not be unpacked as tar\\+gzip"),
+    (gzip.compress(b"not an archive " * 100), "tar+gzip", "could not be unpacked as tar\\+gzip"),
+    (sparse_tar(), "tar+gzip", "could not be unpacked as tar\\+gzip"),
+    (gzip.compress(PLAIN), "zstd", "encoding 'zstd' is not read by this version"),
+])
+def test_a_file_that_does_not_unpack_is_a_failed_pull(listed, monkeypatch, capsys, data, encoding, said):
+    tmp_path, _ = listed
+    index = served(tmp_path, monkeypatch, data, encoding, member="Lib.vlean.txt")
+    with pytest.raises(PullProblem, match=said):
+        pull.pull(index, ROOT, say=lambda line: None)
+    assert list(pull.cached_path(ROOT).parent.iterdir()) == []
+    assert main(["pull", ROOT, "--index", str(tmp_path / "idx")]) == 2             # and from the command: status 2, no traceback
+    err = capsys.readouterr().err
+    assert err.startswith("quoderat: the publication was not fetched") and "failed and has no answer" not in err
+
+
+class Redirecting(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/moved":
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_address[1]}/there")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", "5")
+        self.end_headers()
+        self.wfile.write(b"there")
+
+    def log_message(self, *args):
+        pass
+
+
+def test_an_address_an_index_named_stays_https(listed, monkeypatch):
+    """T17: an https server may send the reader on, and only to another https address."""
+    rule, asked = pull._HttpsOnly(), pull.urllib.request.Request(URL)
+    for target in ("http://127.0.0.1:1633/bytes/" + "ab" * 32, "ftp://example.org/x", "file:///etc/hostname", "HTTP://example.org/x"):
+        with pytest.raises(PullProblem, match="not https"):
+            rule.redirect_request(asked, None, 302, "Found", {}, target)
+    assert rule.redirect_request(asked, None, 302, "Found", {}, "https://files.example.org/Lib.vlean.gz").full_url == "https://files.example.org/Lib.vlean.gz"
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirecting)        # the rule inside the opener that pull uses
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        moved = f"http://127.0.0.1:{server.server_address[1]}/moved"
+        with pytest.raises(PullProblem, match="not https"):
+            pull._get(moved, https_only=True)
+        with pull._get(moved, https_only=False) as r:                              # the user's own address may go where it likes
+            assert r.read() == b"there"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    tmp_path, packed = listed
+    index = open_index(str(tmp_path / "idx"))
+    web = Web(monkeypatch, {URL: packed.read_bytes()})
+    pull.pull(index, ROOT, say=lambda line: None)
+    assert web.https_only == [True]                                                # on the index's word: https only
+    pull.cached_path(ROOT).unlink()
+    mine = "http://127.0.0.1:1/mine.gz"
+    web = Web(monkeypatch, {mine: packed.read_bytes()})
+    pull.pull(index, ROOT, source_given=mine, say=lambda line: None)
+    assert set(web.asked) == {mine} and set(web.https_only) == {False}             # on the user's own word
+
+
+@pytest.mark.parametrize("given", ["", " "])
+def test_an_empty_from_is_not_the_indexs_address_taken_as_the_users(listed, monkeypatch, capsys, given):
+    """`--from ''` once read the index's address under the rules for the user's own: any scheme, and local files."""
+    tmp_path, _ = listed
+
+    def lie(pub, writer):
+        pub["sources"] = [{"url": "http://127.0.0.1:1/Lib.vlean.gz", "bytes": len(PLAIN), "sha256": swarm.sha256(PLAIN), "encoding": "identity"}]
+        writer.records.put(ix.PUB + ROOT, pub)
+
+    index = record(tmp_path, lie)
+    web = Web(monkeypatch, {"http://127.0.0.1:1/Lib.vlean.gz": PLAIN})
+    with pytest.raises(PullProblem, match="--from needs a file or an address"):
+        pull.pull(index, ROOT, source_given=given, say=lambda line: None)
+    assert main(["pull", ROOT, "--from", given, "--index", str(tmp_path / "idx")]) == 2
+    assert "--from needs a file or an address" in capsys.readouterr().err
+    assert web.asked == [] and not pull.cached_path(ROOT).exists()
+
+
+def test_the_ceiling_is_the_one_that_was_given(listed, monkeypatch):
+    """16 MiB given for a publication is 16 MiB, though it is also the default for a claim."""
+    tmp_path, _ = listed
+    seen = []
+    monkeypatch.setattr(pull, "pull", lambda index, root, **kw: seen.append(kw["ceiling"]))
+    common = ["--index", str(tmp_path / "idx")]
+    assert main(["pull", ROOT, *common]) == 0 and main(["pull", ROOT, "--max-bytes", "16777216", *common]) == 0
+    assert main(["pull", ROOT, "--max-bytes", "5", *common]) == 0
+    assert seen == [pull.DEFAULT_CEILING, 16777216, 5] and swarm.DEFAULT_CEILING == 16777216
+
+
+def test_the_tests_do_not_leave_the_loopback(listed, loopback_only):
+    """Without a stand-in a pull would ask example.org. The guard in conftest stops it before the name is looked up, and notes it."""
+    tmp_path, _ = listed
+    with pytest.raises(PullProblem, match="could not be fetched"):
+        pull.pull(open_index(str(tmp_path / "idx")), ROOT, say=lambda line: None)
+    assert loopback_only == ["example.org"]
+    loopback_only.clear()                                     # this test meant to ask; any other would fail when it ends

@@ -24,6 +24,10 @@ class WireError(ValueError):
     """The bytes are not in the shape this module reads."""
 
 
+def _hex64(value) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
 def dumps(record: dict) -> bytes:
     """One line as `vlean` writes it: compact, keys in the order given, UTF-8, LF."""
     return json.dumps(record, separators=(",", ":"), ensure_ascii=False).encode() + b"\n"
@@ -32,7 +36,7 @@ def dumps(record: dict) -> bytes:
 def _record(line: bytes, what: str) -> dict:
     try:
         rec = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise WireError(f"{what} is not JSON") from None
     if not isinstance(rec, dict) or not isinstance(rec.get("k"), str):
         raise WireError(f"{what} is not a record with a kind")
@@ -69,7 +73,7 @@ class Claim:
     def axioms_of(self, opening: dict) -> list:
         try:
             return self.sets[opening["set"]]
-        except KeyError:
+        except (KeyError, TypeError):
             raise WireError("an opening names a set the file does not define") from None
 
 
@@ -83,16 +87,21 @@ def read_claim(data: bytes) -> Claim:
     header = _record(lines[0], "the first line")
     if header["k"] != "header":
         raise WireError("the first line is not a header")
+    if not isinstance(header.get("kind"), str):
+        raise WireError("the header names no kind")
+    for root in ("before", "after"):
+        if not _hex64(header.get(root)):
+            raise WireError(f"the header's {root} root is not 64 hexadecimal digits")
     sets, openings = {}, []
     for n, line in enumerate(lines[1:-1], start=2):
         rec = _record(line, f"line {n}")
         if rec["k"] == "set":
-            if not isinstance(rec.get("axioms"), list):
-                raise WireError(f"line {n}: a set without a list of axioms")
-            sets[rec.get("id")] = rec["axioms"]
+            if type(rec.get("id")) is not int or not isinstance(rec.get("axioms"), list) or not all(isinstance(a, str) for a in rec["axioms"]):
+                raise WireError(f"line {n}: a set without a number and a list of axioms")
+            sets[rec["id"]] = rec["axioms"]
         elif rec["k"] == "opening":
-            if not isinstance(rec.get("address"), str):
-                raise WireError(f"line {n}: an opening without an address")
+            if not _hex64(rec.get("address")):
+                raise WireError(f"line {n}: an opening without an address of 64 hexadecimal digits")
             openings.append(rec)
         else:
             raise WireError(f"line {n}: a {rec['k']} record in a claim")
@@ -164,6 +173,14 @@ def scan_publication(path, names: Iterable[str] = ()) -> Publication:
     sha = hashlib.sha256()
     header, base, leaves, size = None, None, 0, 0
     found = {}
+
+    def take(rec: dict, n: int) -> None:
+        """A leaf that was asked for by name. Its address goes to the verifier, so it has to be one."""
+        name = rec.get("name")
+        if isinstance(name, str) and name in want:
+            if not _hex64(rec.get("address")):
+                raise WireError(f"line {n}: a leaf without an address of 64 hexadecimal digits")
+            found.setdefault(name, []).append(rec["address"])
     for n, line in enumerate(lines_of(path), start=1):
         sha.update(line)
         size += len(line)
@@ -176,19 +193,18 @@ def scan_publication(path, names: Iterable[str] = ()) -> Publication:
         if line.startswith(b'{"k":"leaf"'):
             leaves += 1
             if want:
-                rec = _record(line, f"line {n}")
-                if rec.get("name") in want:
-                    found.setdefault(rec["name"], []).append(rec["address"])
+                take(_record(line, f"line {n}"), n)
         elif line.startswith(b'{"k":"node"') or line.startswith(b'{"k":"proof"') or line.startswith(b'{"k":"set"'):
             continue
         else:
             rec = _record(line, f"line {n}")
             if rec["k"] == "leaf":                       # a leaf written with other spacing
                 leaves += 1
-                if rec.get("name") in want:
-                    found.setdefault(rec["name"], []).append(rec["address"])
+                take(rec, n)
             elif rec["k"] == "base":
                 base = rec.get("root")
+                if not _hex64(base):
+                    raise WireError(f"line {n}: a base without a root of 64 hexadecimal digits")
     if header is None:
         raise WireError("an empty file")
     return Publication(header, base, leaves, size, sha.hexdigest(), found)

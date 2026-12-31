@@ -99,6 +99,103 @@ def names_lines(listing: bytes) -> list:
     return out
 
 
+# ---------------------------------------------------------------- records, as a reader takes them
+#
+# An index is anybody's, and a record in it can hold anything. Each record is brought to the shape PROTOCOL §3 gives
+# it here, once: a field that is not of its type is absent, and the rest of the program never meets it.
+
+ENCODING = re.compile(r"[a-z0-9][a-z0-9+._-]{0,31}")
+
+
+def _count(value, top: int = 1 << 53):
+    return value if type(value) is int and 0 <= value <= top else None
+
+
+def _text(value, limit: int = 200):
+    """A short piece of text, with its white space closed up and cut to a length."""
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.split())[:limit] or None
+
+
+def _file(value, need_ref: bool = False):
+    """The record of a file: its length and SHA-256, and its Swarm reference if it is stored there."""
+    if not isinstance(value, dict):
+        return None
+    size = _count(value.get("bytes"))
+    if size is None or not is_hex64(value.get("sha256")):
+        return None
+    out = {"bytes": size, "sha256": value["sha256"]}
+    if is_hex64(value.get("ref")):
+        out["ref"] = value["ref"]
+    elif need_ref:
+        return None
+    for extra in ("rows", "chunks"):
+        if _count(value.get(extra)) is not None:
+            out[extra] = value[extra]
+    return out
+
+
+def _source(value):
+    """Where a publication can be had: an address or a Swarm reference, and the file as it is served there."""
+    out = _file(value)
+    # An encoding this version does not read is kept, if it is a plain word: `pull` then says that it is not read.
+    if out is None or not isinstance(value.get("encoding"), str) or not ENCODING.fullmatch(value["encoding"]):
+        return None
+    url = value.get("url")
+    if isinstance(url, str) and 0 < len(url) <= 2048 and url.isascii() and url.isprintable() and " " not in url:
+        out["url"] = url
+    elif "ref" not in out:
+        return None
+    out["encoding"] = value["encoding"]
+    member = value.get("member")
+    if isinstance(member, str) and 0 < len(member) <= 255 and member.isprintable():
+        out["member"] = member
+    return out
+
+
+def shaped_publication(pub: dict) -> dict:
+    """A publication's record as a reader takes it. Every key is there; what the record did not give in its shape is None or empty."""
+    def root(value):
+        return value if is_hex64(value) else None
+
+    origin = {}
+    for key, value in list(pub["origin"].items())[:16] if isinstance(pub.get("origin"), dict) else []:
+        if not isinstance(value, str):
+            try:
+                value = json.dumps(value, ensure_ascii=False) if isinstance(value, (int, float, list, dict)) else None
+            except (ValueError, RecursionError):
+                value = None
+        key, value = _text(key, 64), _text(value)
+        if key and value:
+            origin[key] = value
+    # A table's record is checked in full when the table is fetched. One that is not a record is kept as an empty one, so
+    # that the fetch fails and says so: a table that cannot be read is never taken for a table that is not there.
+    given = pub.get("tables")
+    if given is None or isinstance(given, dict):
+        tables = {name: _file(rec, need_ref=True) or {} for name, rec in list((given or {}).items())[:16] if isinstance(name, str)}
+    else:
+        tables = {"claims": {}, "claim_names": {}}
+    sources = [s for s in map(_source, pub["sources"] if isinstance(pub.get("sources"), list) else []) if s][:8]
+    return {"before": root(pub.get("before")), "base": root(pub.get("base")), "keys": root(pub.get("keys")),
+            "wire": _count(pub.get("wire")), "hash": _count(pub.get("hash")), "decls": _count(pub.get("decls")),
+            "plain": _file(pub.get("plain")), "sources": sources, "origin": origin, "tables": tables,
+            "added": _text(pub.get("added"), 32)}
+
+
+def shaped_keys(rec: dict) -> dict:
+    """The record of a set of verifier keys as a reader takes it."""
+    def texts(value, limit):
+        return [t for t in (_text(v, limit) for v in (value if isinstance(value, list) else [value])) if t][:16]
+
+    commits = [c for c in texts(rec.get("commits"), 64) if all(ch in "0123456789abcdef" for ch in c)]
+    probe, given = None, rec.get("probe")
+    if isinstance(given, dict) and is_hex64(given.get("address")):
+        file = _file(given, need_ref=True)
+        probe = dict(file, address=given["address"]) if file else None
+    return {"commits": commits, "lean": texts(rec.get("lean"), 64), "advisories": texts(rec.get("advisories"), 300), "probe": probe}
+
+
 # ---------------------------------------------------------------- reading
 
 @dataclass
@@ -186,8 +283,8 @@ class Index:
             for key, pub in items:
                 root = key[len(PUB):]
                 if not is_hex64(root) or not isinstance(pub, dict):
-                    raise IndexProblem(f"the record {key} is not a publication record")
-                pubs.append((root, pub))
+                    raise IndexProblem("a record filed among the publications is not a publication record")
+                pubs.append((root, shaped_publication(pub)))
             self._pubs = pubs
         return self._pubs
 
@@ -196,7 +293,7 @@ class Index:
 
     def keys_record(self, keys) -> dict | None:
         rec = self._get(KEYS + keys) if is_hex64(keys) else None
-        return rec if isinstance(rec, dict) else None
+        return shaped_keys(rec) if isinstance(rec, dict) else None
 
     def table(self, root: str, pub: dict, name: str) -> bytes | None:
         """One of a publication's tables, fetched whole and checked against its record. None if it has none."""
@@ -319,10 +416,13 @@ def _feed_root(owner: str, topic: str, url: str) -> str:
     if root is None:
         raise IndexProblem(f"the index feed of {owner}, topic {topic!r}, has no update that {url} can find")
     kept = _kept_file(owner, topic)
-    kept.parent.mkdir(parents=True, exist_ok=True)
-    tmp = kept.with_name(kept.name + f".tmp{os.getpid()}")
-    tmp.write_text(json.dumps({"owner": owner, "topic": topic, "root": root, "at": time.time()}))
-    os.replace(tmp, kept)
+    try:                                # keeping the root saves the next run a few seconds; a home that cannot be written costs only that
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        tmp = kept.with_name(kept.name + f".tmp{os.getpid()}")
+        tmp.write_text(json.dumps({"owner": owner, "topic": topic, "root": root, "at": time.time()}))
+        os.replace(tmp, kept)
+    except OSError:
+        pass
     return root
 
 
@@ -378,4 +478,10 @@ def open_index(spec: str | None = None, *, url: str | None = None, writable: boo
         writer = IndexWriter(RecordStore(head, pointer=pointer), blobs, where, None, ceiling)
         writer.start()
         return writer
-    return Index(RecordStore.at(pointer.get(), head), blobs, where, None, ceiling)
+    try:
+        root = pointer.get()
+    except Exception as e:              # a HEAD file that is not text, or cannot be read
+        raise IndexProblem(f"the HEAD file of the index at {path} could not be read: {type(e).__name__}") from None
+    if root is not None and not is_hex64(root):
+        raise IndexProblem(f"the HEAD file of the index at {path} does not hold a root")
+    return Index(RecordStore.at(root, head), blobs, where, None, ceiling)

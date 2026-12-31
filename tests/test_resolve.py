@@ -218,12 +218,41 @@ def test_the_comparator_compares_theorems_only(world, tmp_path):
     assert world.fake.calls("comparator") == []
 
 
-def test_a_rejection_by_the_comparator(world, tmp_path):
+COMPARATOR_REJECTS = {"exit": 1, "stdout": {"result": "rejected"}, "stderr": "error: uses axiom outside permitted_axioms"}
+
+
+def test_a_rejection_needs_the_comparator_and_verify_to_agree(world, tmp_path):
+    """The comparator says `rejected` for a bad claim and for a statement or a list of axioms it cannot use. Only the first is one."""
     world.probe_accepted()
-    r = with_statement(world, tmp_path, comparator={"exit": 1, "stdout": {"result": "rejected"}, "stderr": "error: uses axiom outside permitted_axioms"})
+    world.rejects(reason="error: axiom outside allowlist")
+    r = with_statement(world, tmp_path, comparator=COMPARATOR_REJECTS)
     assert (r.result, r.exit_code) == ("rejected", 1)
-    assert r.reason == ["by vlean comparator: error: uses axiom outside permitted_axioms", NOT_A_VERDICT]
+    assert r.reason == ["by vlean verify: error: axiom outside allowlist",
+                        "and by vlean comparator: error: uses axiom outside permitted_axioms", NOT_A_VERDICT]
     assert r.text().splitlines()[0] == f"rejected     {A1}   {NAME}"
+
+
+def test_a_comparator_rejection_that_verify_does_not_share_is_no_result(world, tmp_path):
+    world.probe_accepted().accepts()
+    r = with_statement(world, tmp_path, comparator={"exit": 1, "stdout": {"result": "rejected"},
+                                                    "stderr": 'error: permitted axiom "propext": unknown accepted axiom'})
+    assert (r.result, r.exit_code) == ("no result", 2)
+    assert r.reason[0] == 'vlean comparator did not take the claim for your statement (exit 1): error: permitted axiom "propext": unknown accepted axiom'
+    assert "does not reject it" in r.reason[1] and "not reported as a rejection of the claim" in r.reason[1]
+    assert r.reason[2] == f"`quoderat check address={A1}` reports on the claim by its address alone"
+    assert not [line for line in r.text().splitlines() if line.startswith(("accepted", "rejected"))]
+
+
+def test_a_comparator_rejection_and_a_verifier_that_gives_no_answer(world, tmp_path):
+    world.fake.on("verify", {"claim_sha256": swarm.sha256(CLAIM)}, exit=3, stdout="", stderr="error: internal")
+    r = with_statement(world, tmp_path, comparator=COMPARATOR_REJECTS)
+    assert (r.result, r.exit_code) == ("no result", 2) and "gave no rejection of it either (exit 3)" in r.reason[1]
+
+
+def test_a_comparator_rejection_under_other_keys_is_no_result(world, tmp_path):
+    world.rejects(reason="error: proof does not verify").probe_accepted(False)
+    r = with_statement(world, tmp_path, comparator=COMPARATOR_REJECTS)
+    assert (r.result, r.exit_code) == ("no result", 2) and r.reason[0].startswith("verifier keys do not match")
 
 
 def test_a_comparator_that_cannot_start_is_no_result(world, tmp_path):
@@ -521,7 +550,8 @@ def test_a_name_is_looked_for_in_the_cached_publication(world, tmp_path):
 
 def test_a_miss_says_which_publications_were_not_looked_in(tmp_path, fake):
     w = World(tmp_path, fake)
-    pub = dict(w.writer.records.get(ix.PUB + ROOT), sources=[{"url": "https://example.org/Lib.vlean.gz", "bytes": 1, "sha256": "0" * 64}])
+    pub = dict(w.writer.records.get(ix.PUB + ROOT),
+               sources=[{"url": "https://example.org/Lib.vlean.gz", "bytes": 1, "sha256": "0" * 64, "encoding": "gzip"}])
     w.writer.records.put(ix.PUB + ROOT, pub)
     w.writer.commit("with a source")
     w.reopen()

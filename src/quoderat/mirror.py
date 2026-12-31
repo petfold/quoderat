@@ -225,6 +225,8 @@ def plan_push(index) -> Plan:
     objects, chunks = {}, set()
 
     def take(rec, what):
+        if not swarm.is_hex64(rec.get("ref")) or type(rec.get("bytes")) is not int:
+            raise MirrorProblem(f"the record of {what} does not give a reference and a length: the directory is damaged")
         if rec["ref"] in objects:
             return
         data = index.blobs.read(rec["ref"], cap=rec["bytes"])

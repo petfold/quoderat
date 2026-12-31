@@ -61,8 +61,9 @@ def test_an_index_cannot_write_a_line_of_the_report(hostile, capsys):
     common, fake = hostile
     assert main(["index", "show", *common]) == 0
     text = shown(capsys)
-    assert FORGED in text and "accepted" not in starts(text)
+    assert f"accepted {A2}" in text and "accepted" not in starts(text)             # shown, with its white space closed up, inside a line
     assert set(starts(text)) <= {"index", "root", "keys", "publication"}
+    assert "source" not in text                                                    # a source whose encoding is not a plain word is not one
 
     assert main(["index", "names", *common]) == 0
     text = shown(capsys)

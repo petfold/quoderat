@@ -69,6 +69,8 @@ A **publication record** has:
 
 A reader ignores fields it does not know.
 
+**A field that is not of its type is absent.** A record can hold anything. A reader takes a root, a set of keys and an address only as 64 lowercase hexadecimal digits, a count only as a whole number that is not negative, and text only as text. Anything else is treated as if the field were not there. A source needs its length, its SHA-256, an `encoding` that is one plain word, and a `url` in printable ASCII without spaces; a source with an `encoding` the reader does not know is listed and not fetched. A table whose record is not of the shape above is a table that could not be read (§10). It is not a table that is absent. Text from a record is shown with its white space closed up and cut to 200 characters (§9).
+
 ## 4. The tables
 
 A publication's tables are bare files on Swarm, each named in the publication record with its reference, length and SHA-256. A reader fetches a table whole and checks it as in §5 before reading it.
@@ -130,11 +132,12 @@ An address reaches the reader in one of three ways, and the report says which.
 Then:
 
 - **Address alone** (`given` or `index`): `vlean verify CLAIM --address H --json` with `--allow-axiom A` for each axiom address the reader allows, or `--no-axioms`.
-- **With a statement** (`computed`): first `vlean comparator --claim CLAIM --config FILE --json`, run in the reader's project, or with `--challenge-from-export FILE`. The configuration is `{"challenge_module": MOD, "solution_module": "Solution", "theorem_names": [NAME], "permitted_axioms": [names]}`. Then `vlean verify` as above, for the details of the report. Both must accept. The comparator compares theorems only, so for another kind of declaration the reader stops after `vlean hash` and says so.
+- **With a statement** (`computed`): first `vlean comparator --claim CLAIM --config FILE --json`, run in the reader's project, or with `--challenge-from-export FILE`. The configuration is `{"challenge_module": MOD, "solution_module": "Solution", "theorem_names": [NAME], "permitted_axioms": [names]}`. Then `vlean verify` as above, for the details of the report, whatever the comparator answered unless it failed to answer. Both must accept. The comparator compares theorems only, so for another kind of declaration the reader stops after `vlean hash` and says so.
 
 Rules for the run:
 
 - Run `vlean hash` before the comparator. The comparator answers `rejected` for a project that does not build, and for a claim that opens another address. Neither is a rejection of anything, so the reader makes sure of both first: the build by `vlean hash`, the address by §6.
+- The comparator answers `rejected` for more than a bad claim. At `47a8e7a` it gives that answer, with exit code 1, for every error but a failure to start: a permitted axiom that the export does not hold is one (`permitted axiom "propext": unknown accepted axiom`), and there the claim was never read. So its `rejected` alone is not reported as a rejection (§8).
 - Never pass `--allow-any-axioms` for a check. Never pass `--initial`.
 - Every run has a timeout. Building a Lean project runs that project's code (THREATS T16).
 
@@ -142,15 +145,19 @@ Rules for the run:
 
 There are three results.
 
-**`accepted`** only if all of this holds for the `vlean verify` run: exit code 0; `result` is `accepted`; `conditional` is `false`; `initial.basis` is `empty`; `assumed_axioms_missing_self` is an empty list; `proven` has an entry with the address asked for; that entry's `premise` is `false`; and its `axioms` are all among those the reader allowed. With a statement, the comparator must also have exited 0 with `result` `accepted`. If the verifier exits 0 and any of the rest fails, the result is `no result`, the report says which condition failed on its first line, and the word `accepted` does not appear.
+**`accepted`** only if all of this holds for the `vlean verify` run: exit code 0; `result` is `accepted`; `conditional` is `false`; `initial.basis` is `empty`; `assumed_axioms_missing_self` is an empty list; `before` and `after` are roots; every entry of `proven` has an address; `proven` lists the address asked for; each entry that lists it has `premise` `false` and `axioms` that are a list of addresses, all among those the reader allowed. The verifier lists an address once. A reader does not rely on that: if the address is listed twice, both entries must pass. With a statement, the comparator must also have exited 0 with `result` `accepted`. If the verifier exits 0 and any of the rest fails, the result is `no result`, the report says which condition failed on its first line, and the word `accepted` does not appear.
 
-**`rejected`** only if the verifier exited 1 with `result` `rejected`, and the same binary then **accepts the probe claim** recorded for the claim's keys: `vlean verify PROBE --address A --allow-any-axioms --json`. A binary built with other keys rejects every claim made under these keys, with the same exit code as for a damaged claim. The probe is what tells the two apart. If the probe is rejected too, the result is `no result: verifier keys do not match`. If there is no probe, or it cannot be fetched, the result is `no result` as well. The probe run is the one place where any axioms are allowed, and it is never reported as an acceptance of anything.
+**`rejected`** only if `vlean verify` exited 1 with `result` `rejected`, and the same binary then **accepts the probe claim** recorded for the claim's keys: `vlean verify PROBE --address A --allow-any-axioms --json`. A binary built with other keys rejects every claim made under these keys, with the same exit code as for a damaged claim. The probe is what tells the two apart. If the probe is rejected too, the result is `no result: verifier keys do not match`. If there is no probe, or it cannot be fetched, the result is `no result` as well. The probe run is the one place where any axioms are allowed, and it is never reported as an acceptance of anything.
+
+With a statement, a rejection needs both runs to say so: the comparator's `rejected` and `vlean verify`'s. `vlean verify` looks at the claim file alone, so its rejection is about the claim. If the comparator rejects and `vlean verify` does not, the comparator's objection is to the statement, the project or the permitted axioms, or to how the claim matches them: the result is `no result`, and the report gives what the comparator said. If the comparator accepts and `vlean verify` rejects, the two disagree, and that is `no result` as well.
 
 A rejection is the verifier's answer about one claim file. It is never a statement about the theorem.
 
 **`no result`** is everything else, with the cause: no claim found, a fetch that failed, a file that did not match its record, a claim that is conditional or opens another address, keys that do not match, a verifier that is missing or did not finish, an answer that is neither of the two above. An inductive type, a constructor or a recursor is confirmed only against the reader's export; asked by address alone the verifier exits 1 with a reason that names `--export`, and that is a `no result` too.
 
 Exit codes of our command: 0, 1 and 2, in that order.
+
+**A reader that fails ends with 2.** A fault of the reader's own, or input in a shape it did not foresee, is `no result`. Many runtimes end with status 1 for an error nobody caught, and 1 is the verifier's rejection: so a reader catches what it did not foresee, says that it failed and that this is no verdict, and ends with 2. A script that needs the verdict reads the JSON `result`, which a fault cannot print.
 
 ## 9. The report
 
@@ -160,13 +167,13 @@ A report of an acceptance states, in full and not shortened:
 - the provenance: which statement it was compared with, or that the address was given, or that an index or a publication gave it for a name and that it was not checked against a statement;
 - the axioms the claim rests on, by address, as the verifier listed them, and which axioms the reader allowed;
 - the after root, and that the claim starts from the empty tree;
-- the verifier: its commit and the SHA-256 of its keys file, or that they are not known on this machine;
+- the verifier: its commit and the SHA-256 of its keys file, or that they are not known on this machine. Keys that only the index names are given as the index's word, apart from the verifier's own (`keys` and `keys_recorded` in the JSON form);
 - the claim: its reference, length and SHA-256, and where it came from;
 - how much was fetched.
 
 It never says "true" or "proved". What the statement means is the reader's to establish.
 
-**Text that is not the reader's own.** A report quotes text that an index, a claim or the verifier supplied: names, a publication's origin, the address of a source, the verifier's message. A reader that prints for a person shows every character of such text that is not printable as an escape: control characters, the escape character, characters that change the direction of text, and line separators. A line break inside it continues the line, indented. So only the reader's own words start a line in the first column, and nothing quoted can move the cursor, hide a line or write one that looks like the report's. A reader that prints for a program encodes such text as JSON strings.
+**Text that is not the reader's own.** A report quotes text that an index, a claim or the verifier supplied: names, a publication's origin, the address of a source, the verifier's message. A reader that prints for a person shows every character of such text that is not printable as an escape: control characters, the escape character, characters that change the direction of text, and line separators. A line break inside it continues the line, indented. So only the reader's own words start a line in the first column, and nothing quoted can move the cursor, hide a line or write one that looks like the report's. A terminal wraps a long line at its width, and whatever text falls there starts a row: so a reader that prints to a terminal breaks long lines itself and indents what follows. A reader that prints for a program encodes such text as JSON strings.
 
 ## 10. A miss
 
@@ -180,7 +187,7 @@ A miss and a failed read are different things. If a table could not be fetched o
 
 The index stores claims for some declarations and lists whole publications by where they can be had. A reader who wants a claim for another declaration fetches the publication and opens the claim itself.
 
-1. Take a source from the publication record. On the index's word, fetch only `https` addresses.
+1. Take a source from the publication record. On the index's word, fetch only `https` addresses, and follow a server that sends the reader elsewhere only to another `https` address.
 2. Stop at the recorded length plus one byte. Keep the file only if its length and SHA-256 match the source's.
 3. Unpack as a stream, to no more than the length `plain` gives. From an archive, read the one member by its file name. Extract nothing to a path the archive names.
 4. Keep the result only if its length and SHA-256 are those of `plain`, and its header is a publication header whose `after` is the root asked for.

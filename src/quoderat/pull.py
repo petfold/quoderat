@@ -23,6 +23,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 from . import swarm, wire
 from .swarm import is_hex64
@@ -81,14 +82,29 @@ def _copy(src, dst, cap: int, what: str) -> tuple:
     return size, sha.hexdigest()
 
 
+class _HttpsOnly(urllib.request.HTTPRedirectHandler):
+    """An address an index named is https, and stays https when the server sends the reader elsewhere (THREATS T17)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme.lower() != "https":
+            raise PullProblem("the server sent the reader on to an address that is not https, which is not followed on an index's word")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _get(where: str, https_only: bool):
+    """Ask the network for an address. The one place that does, so that a test can stand in for it."""
+    opener = urllib.request.build_opener(_HttpsOnly) if https_only else urllib.request.build_opener()
+    return opener.open(where, timeout=120)
+
+
 def _open_source(where: str, by_user: bool):
     """A readable stream for a place a publication can be had: an https address, or a file or address the user gave."""
     scheme = urllib.parse.urlsplit(where).scheme.lower()
     if scheme in ("http", "https") and (by_user or scheme == "https"):
         try:
-            return urllib.request.urlopen(where, timeout=120)
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            raise PullProblem(f"{where} could not be fetched: {e}") from None
+            return _get(where, https_only=not by_user)
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+            raise PullProblem(f"{where} could not be fetched: {e or type(e).__name__}") from None
     if by_user and scheme in ("", "file"):
         try:
             return open(urllib.parse.urlsplit(where).path if scheme == "file" else where, "rb")
@@ -118,8 +134,8 @@ def _unpack(packed: pathlib.Path, source: dict, out: pathlib.Path, cap: int) -> 
                         if entry.isfile() and isinstance(member, str) and pathlib.PurePosixPath(entry.name).name == member:
                             return _copy(tar.extractfile(entry), dst, cap, what)
                 raise PullProblem(f"the archive has no file named {member!r}")
-    except (OSError, EOFError, tarfile.TarError, gzip.BadGzipFile) as e:
-        raise PullProblem(f"the fetched file could not be unpacked as {encoding}: {e}") from None
+    except (OSError, EOFError, ValueError, zlib.error, tarfile.TarError, gzip.BadGzipFile) as e:
+        raise PullProblem(f"the fetched file could not be unpacked as {encoding}: {e or type(e).__name__}") from None
     raise PullProblem(f"a source with the encoding {encoding!r} is not read by this version")
 
 
@@ -138,7 +154,9 @@ def pull(index, root: str, *, source_given: str | None = None, ceiling: int = DE
         say(f"publication  {root}   {size:,} bytes   sha256 {sha}   already in {target}")
         return target
     sources = [s for s in pub.get("sources") or [] if isinstance(s, dict) and isinstance(s.get("url"), str)]
-    if source_given:
+    if source_given is not None and not source_given.strip():
+        raise PullProblem("--from needs a file or an address")
+    if source_given is not None:
         # The user's own copy may be the file as a recorded source serves it, or the plain file itself.
         sources = sources + [{"url": source_given, "bytes": size, "sha256": sha, "encoding": "identity"}]
         try:
@@ -154,7 +172,7 @@ def pull(index, root: str, *, source_given: str | None = None, ceiling: int = DE
     problems = []
     try:
         for source in sources:
-            where = source_given or source["url"]
+            where = source["url"] if source_given is None else source_given
             try:
                 if type(source.get("bytes")) is not int or not is_hex64(source.get("sha256")):
                     raise PullProblem("the record of this source does not give its length and SHA-256")

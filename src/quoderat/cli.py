@@ -17,11 +17,14 @@ import argparse
 import json
 import os
 import pathlib
+import shutil
 import sys
+import traceback
+import unicodedata
 
 from . import __version__, mirror, pull, swarm
 from .index import TOPIC, IndexProblem, open_index
-from .resolve import Axioms, NoResult, Request, Resolver, Usage, printable
+from .resolve import PAD, Axioms, NoResult, Request, Resolver, Usage, declarations, printable
 from .vlean import STANDARD_AXIOM_NAMES, STANDARD_AXIOMS, Vlean, VleanUnavailable
 from .wire import WireError
 
@@ -45,8 +48,8 @@ def _vlean(args) -> Vlean:
 
 def _resolver(args, vlean: Vlean) -> Resolver:
     url = (args.bee or swarm.bee_url()).rstrip("/")
-    opener = lambda counted: open_index(args.index, url=url, refresh=args.refresh, ceiling=args.max_bytes, counted=counted)     # noqa: E731
-    return Resolver(vlean, opener, url, args.max_bytes)
+    opener = lambda counted: open_index(args.index, url=url, refresh=args.refresh, ceiling=_ceiling(args), counted=counted)     # noqa: E731
+    return Resolver(vlean, opener, url, _ceiling(args))
 
 
 def _request(args, axioms: Axioms | None) -> Request:
@@ -58,9 +61,66 @@ def _request(args, axioms: Axioms | None) -> Request:
 
 
 
-def say(line="", file=None) -> None:
-    """A line of text for the terminal, with whatever came from an index, a claim or the verifier made harmless."""
-    print(printable(line), file=file)
+def rows(text: str, stream) -> str:
+    """Text as it goes to a terminal: long lines are broken here and continued with an indent.
+
+    Left to the terminal, a long line wraps wherever the width falls, and quoted text padded out to that width
+    would begin a row in the first column, where only this program's own words belong (THREATS T18). Output
+    that is not going to a terminal is left as it is, one line a line, for whatever reads it next.
+    """
+    try:
+        if not stream.isatty():
+            return text
+    except (AttributeError, ValueError):
+        return text
+    width = max(40, shutil.get_terminal_size().columns - 1)
+    return "\n".join(row for line in text.split("\n") for row in broken(line, width))
+
+
+def columns(ch: str) -> int:
+    """The columns a character takes on a terminal, never fewer than it does: a wide or ambiguous one counts as two."""
+    return 2 if unicodedata.east_asian_width(ch) in "WFA" else 1
+
+
+def broken(line: str, width: int) -> list:
+    """One line as rows of at most `width` columns: broken at a space where there is one, and indented after the first.
+
+    Width is counted in columns and not in characters. Counted in characters, a run of wide characters
+    would fill a row at half its length, and the terminal would do the wrapping after all.
+    """
+    out, start, indent = [], 0, ""
+    while True:
+        room, used, end, space = width - len(indent), 0, start, None
+        while end < len(line) and used + columns(line[end]) <= room:
+            if line[end] == " " and line[start:end].strip():
+                space = end                                  # a place to break: a space with words before it in this row
+            used += columns(line[end])
+            end += 1
+        if end == len(line):
+            out.append(indent + line[start:])
+            return out
+        if end == start:
+            end += 1                                         # one character that is wider than the room: it goes alone
+        cut = end if line[end:end + 1] == " " or space is None else space
+        out.append(indent + line[start:cut].rstrip(" "))
+        start = cut + len(line[cut:]) - len(line[cut:].lstrip(" "))      # the spaces at a break are dropped
+        if start == len(line):
+            return out
+        indent = PAD
+
+
+def say(line="", file=None, whole: bool = False) -> None:
+    """A line of text for the terminal, with whatever came from an index, a claim or the verifier made harmless.
+
+    `whole` keeps a line of this program's own unbroken, for a command that is meant to be copied.
+    """
+    stream = file or sys.stdout
+    text = printable(line)
+    print(text if whole else rows(text, stream), file=stream)
+
+
+def _ceiling(args) -> int:
+    return swarm.DEFAULT_CEILING if args.max_bytes is None else args.max_bytes
 
 
 def _show_commands(args, vlean: Vlean) -> None:
@@ -72,7 +132,9 @@ def _show_commands(args, vlean: Vlean) -> None:
 def cmd_check(args) -> int:
     vlean = _vlean(args)
     report = _resolver(args, vlean).check(_request(args, _axioms(args)))
-    print(json.dumps(report.as_dict(), indent=1) if args.json else report.text())       # text() has made its lines printable
+    print(json.dumps(report.as_dict(), indent=1) if args.json else rows(report.text(), sys.stdout))       # text() has made its lines printable
+    if args.verbose and report.error is not None:
+        traceback.print_exception(report.error, file=sys.stderr)
     _show_commands(args, vlean)
     if args.verbose and report.seconds is not None:
         say(f"{report.seconds:.2f} s", file=sys.stderr)
@@ -98,20 +160,22 @@ def cmd_claim(args) -> int:
         say(f"claim        {loc.address}   written to {out}")
         say(f"statement    {loc.statement}")
         say(f"claim        {found.describe()}")
-        say(f"not verified. To check it: vlean verify {out} --address {loc.address} {Axioms.standard().flags()}")
+        say(f"not verified. To check it: vlean verify {out} --address {loc.address} {Axioms.standard().flags()}", whole=True)
     return 0
 
 
 def cmd_pull(args) -> int:
     """Fetch a publication into the local cache, so that claims for its declarations can be opened on this machine."""
     index = open_index(args.index, url=args.bee, refresh=args.refresh)
-    ceiling = args.max_bytes if args.max_bytes != swarm.DEFAULT_CEILING else pull.DEFAULT_CEILING
+    if args.source is not None and not args.source.strip():
+        raise Usage("--from needs a file or an address")
+    ceiling = pull.DEFAULT_CEILING if args.max_bytes is None else args.max_bytes
     pull.pull(index, args.root.lower(), source_given=args.source, ceiling=ceiling, say=say)
     return 0
 
 
 def cmd_index(args) -> int:
-    index = open_index(args.index, url=args.bee, refresh=args.refresh, ceiling=args.max_bytes)
+    index = open_index(args.index, url=args.bee, refresh=args.refresh, ceiling=_ceiling(args))
     if args.what == "root":
         say(index.root)
         return 0
@@ -142,16 +206,16 @@ def cmd_index(args) -> int:
     for keys, rec in shown["keys"].items():
         rec = rec or {}
         probe = rec.get("probe") or {}
-        say(f"keys         {keys}   commits {', '.join(c[:8] for c in rec.get('commits', [])) or 'none recorded'}"
+        say(f"keys         {keys}   commits {', '.join(c[:8] for c in rec.get('commits') or []) or 'none recorded'}"
               + (f"   probe {probe.get('address')}" if probe else "   no probe"))
     for root, pub in pubs:
         start = "from the empty tree" if pub.get("base") is None else f"on the base {pub.get('base')}"
         tables = pub.get("tables") or {}
         origin = ", ".join(f"{k} {v}" for k, v in (pub.get("origin") or {}).items())
-        say(f"publication  {root}   {start}   {pub.get('decls', 0):,} declarations" + (f"   built from {origin}" if origin else ""))
+        say(f"publication  {root}   {start}   {declarations(pub)}" + (f"   built from {origin}" if origin else ""))
         for source in pub.get("sources") or []:
-            say(f"             source {source.get('url') or 'bzz://' + str(source.get('ref'))}   {source.get('encoding')}   "
-                  f"{source.get('bytes', 0):,} bytes   sha256 {source.get('sha256')}")
+            say(f"             source {source.get('url') or 'bzz://' + source['ref']}   {source['encoding']}   "
+                  f"{source['bytes']:,} bytes   sha256 {source['sha256']}")
         say(f"             claims stored: {(tables.get('claims') or {}).get('rows', 0)}, "
               f"with a name: {(tables.get('claim_names') or {}).get('rows', 0)}")
         if pull.cached_path(root).is_file():
@@ -183,7 +247,7 @@ def cmd_axioms(args) -> int:
 def _writer(args):
     if not args.index:
         raise Usage("name the directory the index is built in with --index DIR")
-    return open_index(args.index, writable=True, ceiling=args.max_bytes)
+    return open_index(args.index, writable=True, ceiling=_ceiling(args))
 
 
 def cmd_mirror_pub(args) -> int:
@@ -244,7 +308,7 @@ def cmd_mirror_claim(args) -> int:
 
 
 def cmd_mirror_push(args) -> int:
-    index = open_index(args.index, ceiling=args.max_bytes)
+    index = open_index(args.index, ceiling=_ceiling(args))
     plan = mirror.plan_push(index)
     from swarmfs.stamps import depth_for_addresses
     claims = [n for what, n in plan.objects.values() if what == "claim"]
@@ -287,7 +351,8 @@ def build() -> argparse.ArgumentParser:
     common.add_argument("--show-command", action="store_true", help="print every vlean command that was run")
     common.add_argument("--timeout", type=float, default=120.0, help="seconds allowed for one run of the verifier")
     common.add_argument("--build-timeout", type=float, default=1800.0, help="seconds allowed for a run that builds a Lean project")
-    common.add_argument("--max-bytes", type=int, default=swarm.DEFAULT_CEILING, help="the largest object fetched")
+    common.add_argument("--max-bytes", type=int, default=None,
+                        help="the largest object fetched (default: 16 MiB for a claim or a table, 2 GiB for a publication)")
     common.add_argument("--refresh", action="store_true", help="ask the index feed for its newest root first")
     common.add_argument("-v", "--verbose", action="store_true")
 
@@ -366,6 +431,14 @@ def main(argv=None) -> int:
         return 2
     except (IndexProblem, VleanUnavailable, WireError, mirror.MirrorProblem, pull.PullProblem, swarm.FetchError) as e:
         say(f"quoderat: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:
+        # A fault in this program, or input in a shape nobody foresaw. Python would end with status 1, which here
+        # means the verifier rejected a claim (PROTOCOL §8): so it is caught, said plainly, and ends with 2.
+        say(f"quoderat: failed and has no answer ({type(e).__name__}: {e})", file=sys.stderr)
+        say("          this is a fault in quoderat or in what it was given, and not a verdict on anything; -v shows where", file=sys.stderr)
+        if getattr(args, "verbose", False):
+            traceback.print_exception(e, file=sys.stderr)
         return 2
 
 

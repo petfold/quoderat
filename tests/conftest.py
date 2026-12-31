@@ -6,9 +6,11 @@ format (docs/VLEAN.md §4) with made-up digests. None of them is a VLean artefac
 """
 
 import http.server
+import ipaddress
 import json
 import os
 import pathlib
+import socket
 import stat
 import sys
 import threading
@@ -76,12 +78,19 @@ with open(here / "calls.jsonl", "a") as f:
     f.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "config": facts.get("config")}) + "\n")
 for rule in rules:
     if all(facts.get(k) == v for k, v in rule.get("when", {}).items()):
+        if rule.get("spawn"):                               # a process of its own, as a build is, which notes its number and stays
+            import subprocess
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(" + str(int(rule["spawn"])) + ")"])
+            (here / "child.pid").write_text(str(child.pid))
         time.sleep(rule.get("sleep", 0))
         if "write" in rule:
             pathlib.Path(after("-o")).write_bytes(pathlib.Path(rule["write"]).read_bytes())
         out = rule.get("stdout")
         if out is not None:
             sys.stdout.write(out if isinstance(out, str) else json.dumps(out))
+        if "raw" in rule:                                   # bytes that need not be text, as hexadecimal digits
+            sys.stdout.flush()
+            sys.stdout.buffer.write(bytes.fromhex(rule["raw"]))
         sys.stderr.write(rule.get("stderr", ""))
         sys.exit(rule.get("exit", 0))
 sys.stderr.write("fake vlean: no rule for " + " ".join(argv) + "\n")
@@ -126,6 +135,42 @@ class FakeVlean:
 @pytest.fixture
 def fake(tmp_path) -> FakeVlean:
     return FakeVlean(tmp_path / "bin")
+
+
+@pytest.fixture(autouse=True)
+def loopback_only(monkeypatch, request):
+    """The first line of this file, kept: a test that asks for any other host fails, whatever caught the error on the way."""
+    if request.node.path.name == "test_integration.py":      # those read the one public claim from a node or a gateway
+        yield None
+        return
+    beyond = []
+    lookup, connect = socket.getaddrinfo, socket.socket.connect
+
+    def local(host) -> bool:
+        host = host.decode() if isinstance(host, bytes) else host
+        if host in ("localhost", "", None):
+            return True
+        try:
+            return ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            return False
+
+    def guarded_lookup(host, *args, **kwargs):
+        if not local(host):
+            beyond.append(host)
+            raise socket.gaierror(socket.EAI_NONAME, "the tests do not leave the loopback")
+        return lookup(host, *args, **kwargs)
+
+    def guarded_connect(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6) and not local(address[0]):
+            beyond.append(address[0])
+            raise OSError("the tests do not leave the loopback")
+        return connect(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_lookup)
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    yield beyond
+    assert not beyond, f"a test asked for a host beyond the loopback: {beyond}"
 
 
 @pytest.fixture(autouse=True)
