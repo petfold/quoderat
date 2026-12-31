@@ -20,7 +20,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 
 ## T3 — Substituted or damaged files
 **How.** A gateway, a cache or a bad index record supplies bytes other than those recorded.
-**Defence.** Swarm references are derived from content, and through a gateway swarmfs checks every chunk against its address. On top of that, length and SHA-256 are checked against the index record before use, and the verifier rejects a damaged claim anyway.
+**Defence.** Swarm references are derived from content, and through a gateway swarmfs can check every chunk against its address. On top of that, length and SHA-256 are checked against the index record before use, and the verifier rejects a damaged claim anyway. S3 measured the chunk check at 0.22 s a chunk, so claims are read plain and left to the other two checks. A claim composed from a tree file (DESIGN §8) has the verifier as its one check, and a rejection there is reported as bad index data, not as a rejected declaration.
 **Residual.** Denial of service only.
 
 ## T4 — Verifier mismatch

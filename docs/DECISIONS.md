@@ -61,11 +61,12 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Asked upstream** (vlean#101). A command that prints the embedded pins or a digest of them.
 
 ## D7 — Redundancy level for stored files
-**Status:** proposed (S3 confirms) (*revised 2026-12-31*)
+**Status:** proposed; confirmed by S3 on 2026-12-31, Peter's to close (*revised 2026-12-31*)
 **Context.** With erasure coding, a Swarm reference depends on parity the node generates, which swarmfs does not reproduce offline. swarmfs writes at level 2 by default.
 **Recommendation.** Level 0 for everything quoderat stores, uploaded with `put_blob` as a bare data reference. The reference is then a function of the bytes alone, and `swarmfs.content_address` reproduces it without a node. `fs.upload` is not used to name a file: it returns a manifest reference, which also covers a path and metadata.
 **Cost.** No erasure-coded redundancy. If S3 or later use shows retrieval failures, add a second, coded copy under its own reference and keep the level-0 one as the canonical name.
 **Since the issue was filed.** vlean#101 names erasure coding among the reasons for Swarm. If a mirror is ever run for upstream, the coded copy should be there from the first day and not after a failure. Proposed, and it costs chunks: 7.6% more at the first level, 19.6% at the second.
+**S3 (2026-12-31, [results](../spikes/s3/RESULTS.md)).** On mainnet, with stand-in bytes: `put_blob` at level 0 returned the reference `content_address` had computed offline, 13 times of 13. The same bytes at swarmfs's default level 2 and through `fs.upload` got two other references. A file of 111 chunks cost 38 more at level 2, a third again, since small files carry more parity than the 19.6% of large ones. Offline addressing of the real 142 MB publication took 31 s and 319 MiB.
 
 ## D8 — What is stored, and the index schema
 **Status:** open (S2, S3, S4) (*revised 2026-12-31*)
@@ -76,10 +77,12 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **S2 (2026-12-31, [results](../spikes/s2/RESULTS.md)).** Mathlib's publication is 142,295,658 bytes as published (35,017 chunks) and 374,578,817 unpacked (92,172 chunks, which alone needs depth 20). It has 739,452 leaves with as many distinct names and addresses. Names average 43 bytes. Under the root of the Riemann hypothesis publication 1,114 names have two addresses, one in each layer, so a `names` row leads to a list. Still open: both forms or one, and the row layouts (S3, S4).
 
 ## D9 — Opening without the library
-**Status:** open (S6) (*revised 2026-12-31*)
+**Status:** open; S6 passed on 2026-12-31 and recommends (a), then (c); Peter's to close (*revised 2026-12-31*)
 **Options.** (a) whole claims padded so that Swarm stores the proof once, made on demand; (b) an opening table we build with the stock tool; (c) a digest tree, from which a reader composes an opening; (d) VLean's own index, made readable by range, if upstream agrees; (e) none, and uncached theorems cost a publication download.
 **Leaning.** (a) for a chosen set in Phase 1. (c) or (d) for all of Mathlib in Phase 2, with (b) as the fallback. DESIGN §8 has the cost of each.
 **S2 (2026-12-31, [results](../spikes/s2/RESULTS.md)).** Without any of these, a claim costs the 142 MB download, 14 s and 659 MiB. (a): a padded claim of Mathlib's own publication has three chunks of its own, not two, because that proof line is 141 chunks. (b) is 1.40 GB, 345,089 chunks, depth 21. (c): stock `vlean inspect --json` gives every digest in 33 s, 47 MB as bare digests, 11,646 chunks, and the paths composed from them equal `vlean open`'s for 11,111 sampled leaves. Whether a claim composed that way is accepted is S6's question.
+**S6 (2026-12-31, [results](../spikes/s6/RESULTS.md)).** The stock verifier accepted ten claims copied out of a larger claim, the same ten padded, and claims composed from the leaf's line and a tree file. Composed openings are byte for byte `vlean open`'s for 10,000 sampled leaves, and all 739,452 compose in two minutes. (a) costs three chunks a claim for Mathlib's publication, and S3 saw shared chunks charged once. (c) is a file of 49 MB, 12,261 chunks, with 18 small reads a path. (b) would be 28 times that size for the same reach.
+**Recommended after S6.** (a) for the first set in Phase 1, the claims made by composing. (c) for all of Mathlib in Phase 2. Drop (b). Take (d) in place of (c) if upstream documents its index. One risk: vlean#93 adds the exact name to an opening, which a publication's leaf line does not carry, so composing must be tried again if it merges.
 **Decides.** What Phase 1 stores and the content of Phase 2.
 
 ## D10 — The public mirror
@@ -87,7 +90,8 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Questions.** Who pays the postage, for how long, from which batch, under whose feed key the index is published, and under what name readers find it.
 **What is known.** Three sizes, at the late-2026 price (DESIGN §8). The first set of claims (D16) with the catalogue, and the publications listed by upstream's URL: a few hundred chunks, depth 17, 17 xBZZ a year or 1.4 a month. Both publications as published: 37,000 chunks, depth 19, 69 a year or 5.7 a month. Everything needed to serve any Mathlib declaration: depth 20, 138 a year or 11.5 a month. A large file can be listed with upstream's URL instead of a Swarm copy, since SHA-256 makes the sources equal.
 **A name for the index.** `quoderat.eth` and `quoderat.gwei` were both unregistered on Ethereum mainnet on 2026-12-31 (read from ENS's v2 registrar and from the Gwei Name Service's contract). Either can carry a Swarm content hash. About 8 USDC a year for the first, 0.0005 ETH a year for the second. Not needed before Phase 1.
-**Rule meanwhile.** Ask before any spend or mainnet upload.
+**S3 (2026-12-31, [results](../spikes/s3/RESULTS.md)).** At 163,415 PLUR per chunk per block: the first set is 577 chunks, depth 17, 13.5 xBZZ a year. Both publications as published are 36,814 chunks, depth 19, 54 a year. Everything that serves any Mathlib declaration is 168,545 chunks, depth 20, 108 a year.
+**Rule meanwhile.** Ask before any spend or mainnet upload. On 2026-12-31 Peter allowed the spikes to use his running mainnet node. S3 used 1,618 stamps of an existing batch, for stand-in bytes only. VLean's own bytes still wait for D4.
 
 ## D11 — VLean's address is the identifier for Lean statements
 **Status:** proposed (*revised 2026-12-31*)

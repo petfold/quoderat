@@ -1,6 +1,6 @@
 # VLean: the facts this design rests on
 
-Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Most of this was read, not run.** On 2026-12-31 spike S1 built `vlean` at `47a8e7a` and ran its verifier, its hash and its comparator on the published claim ([results](../spikes/s1/RESULTS.md)), and spike S2 ran `open` and `inspect` on both publications ([results](../spikes/s2/RESULTS.md)). What they confirmed or corrected is marked *(S1)* or *(S2)* below. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
+Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30; on 2026-12-31 `main` gained its licence as `47a8e7a` and nothing else), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Most of this was read, not run.** On 2026-12-31 spike S1 built `vlean` at `47a8e7a` and ran its verifier, its hash and its comparator on the published claim ([results](../spikes/s1/RESULTS.md)), spike S2 ran `open` and `inspect` on both publications ([results](../spikes/s2/RESULTS.md)), and spike S6 assembled claims by hand ([results](../spikes/s6/RESULTS.md)). What they confirmed or corrected is marked *(S1)*, *(S2)* or *(S6)* below. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
 
 Two kinds of statement are marked apart from the rest:
 
@@ -74,7 +74,9 @@ Publication (`.vlean`), claim (`.vclaim`) and declaration list (`.vlist`) share 
 
 **Claims are about to change (open PR).** vlean#93 makes claims format version 2: each opening gains the exact name, checked against the name digest in `decl`. A version 1 claim is then refused, with a hint to open it again from its publication. Publications and lists stay at version 1. The same PR makes `open` refuse a publication whose label names the wrong declaration, which it used to follow without a word.
 
-What this means for us: leaves can be listed by reading a publication line by line, and a claim is plain text assembled from a header, sets, openings and a proof. S6 tests whether a claim we assemble is accepted by the stock verifier. Anything we assemble must copy what `vlean open` wrote for that version, field for field.
+What this means for us: leaves can be listed by reading a publication line by line, and a claim is plain text assembled from a header, sets, openings and a proof. Anything we assemble must copy what `vlean open` wrote for that version, field for field.
+
+**A claim assembled outside `vlean open` is accepted** *(S6, at `47a8e7a`)*. One opening copied out of a claim of many, with its set written again as set 0, gives the file `vlean open` writes for that address alone. An opening written from the leaf's line and the digests `vlean inspect` prints is that same line, byte for byte, for 10,000 sampled leaves. Spaces and tabs are accepted anywhere inside a record's line and around it. A line of whitespace alone is rejected as an invalid record.
 
 ## 5. The command line
 
@@ -186,6 +188,5 @@ What follows for quoderat: the gap it fills is one upstream names; a lookup by a
 ## 11. Not yet known
 
 - Time and memory for `vlean open` with vlean#94, which has not merged.
-- Whether a claim assembled outside `vlean open` is accepted, with padding, and with a path taken from `vlean inspect` (S6). S1 saw one padded claim accepted, and S2 saw the paths agree.
 - What `vlean verify --export` needs to confirm an inductive type, constructor or recursor.
 - Which Mathlib commit the published proof was made from.
