@@ -64,7 +64,7 @@ What changed from the first draft, and why:
 - **It does not mention Ix or the registries.** Ix shipped a proof of Mathlib three days before VLean's announcement and has a demonstration of transfer by content address; Palomar and QED are where Lean results are recorded (CONTEXT §2). The authors know their rival. Naming it in a first message would read as leverage. If they ask why a neutral store, that is the answer: the same layout can serve more than one checker.
 - **"Why Swarm" was added after filing**, at Peter's wish that the issue should make them want to store on Swarm. Every statement in it was checked that day against the network, the node's API description, Swarm's documentation and the postage contract; the sources are in REFERENCES.md under "Swarm side". Three things to keep straight if they ask:
   - the count of nodes, 5,215, is Swarmscan's, and more than three quarters of them are in Germany and Finland;
-  - erasure coding is named as something Swarm offers. quoderat's own copies are planned without it, so that a reference depends on the bytes alone, with a coded copy beside them (D7);
+  - erasure coding is named as something Swarm offers. quoderat's own files are stored without it, so that a reference depends on the bytes alone. Peter's rule of 2026-12-31 (D7): what can be reproduced is stored without redundancy, and a coded copy is for a file that could not be made again;
   - that claims of one publication share their storage is expected and not yet measured (S3, S6). The issue says so.
 - **It gives no prices**, by Peter's choice. They move: the storage price read from a node that day was a fifth below what two batches had been charged weeks earlier (DESIGN §8).
 

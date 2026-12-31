@@ -44,7 +44,7 @@ It is not a registry of results. [Palomar](https://palomar-registry.org/) and [Q
 
 - **Nobody has to host the files.** Storage is paid for in advance and the uploader can then go offline. It is incentivised: the fees go to the nodes that prove, in a recurring on-chain game, that they still hold their share of the data.
 - **It is permissionless.** Anyone can run a node and anyone can publish. No single party can alter a file or take it down, and anyone can extend the storage of a file they depend on, not only its uploader.
-- **It is redundant.** Every chunk is replicated across the nodes nearest its address, and a file can be uploaded with erasure coding on top. quoderat's first copy of a file is plain, so that its reference depends on the bytes alone ([D7](docs/DECISIONS.md)).
+- **It is redundant.** Every chunk is replicated across the nodes nearest its address, and a file can be uploaded with erasure coding on top. quoderat stores its files without that coding, so that a reference depends on the bytes alone and anyone who holds a file can put it back under the same reference ([D7](docs/DECISIONS.md)). A coded copy is for a file that could not be made again.
 - **A reference is the Merkle root of a file's chunks.** The bytes cannot be swapped under it, and any byte range can be fetched and checked without the rest. The design relies on that to open one theorem without downloading a library.
 - **Identical chunks are stored once.** Every claim opened from one publication carries the same proof, 99.6% of the file, so claims should share nearly all their storage. Not yet measured: spikes S3 and S6 do that.
 

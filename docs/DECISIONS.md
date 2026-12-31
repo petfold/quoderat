@@ -63,12 +63,15 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Asked upstream** (vlean#101). A command that prints the embedded pins or a digest of them.
 
 ## D7 — Redundancy level for stored files
-**Status:** proposed; confirmed by S3 on 2026-12-31, Peter's to close (*revised 2026-12-31*)
+**Status:** closed (Peter, 2026-12-31): level 0 and bare blobs. A coded copy only for a file that could not be made again (*revised 2026-12-31*)
 **Context.** With erasure coding, a Swarm reference depends on parity the node generates, which swarmfs does not reproduce offline. swarmfs writes at level 2 by default.
 **Recommendation.** Level 0 for everything quoderat stores, uploaded with `put_blob` as a bare data reference. The reference is then a function of the bytes alone, and `swarmfs.content_address` reproduces it without a node. `fs.upload` is not used to name a file: it returns a manifest reference, which also covers a path and metadata.
 **Cost.** No erasure-coded redundancy. If S3 or later use shows retrieval failures, add a second, coded copy under its own reference and keep the level-0 one as the canonical name.
 **Since the issue was filed.** vlean#101 names erasure coding among the reasons for Swarm. If a mirror is ever run for upstream, the coded copy should be there from the first day and not after a failure. Proposed, and it costs chunks: 7.6% more at the first level, 19.6% at the second.
 **S3 (2026-12-31, [results](../spikes/s3/RESULTS.md)).** On mainnet, with stand-in bytes: `put_blob` at level 0 returned the reference `content_address` had computed offline, 13 times of 13. The same bytes at swarmfs's default level 2 and through `fs.upload` got two other references. A file of 111 chunks cost 38 more at level 2, a third again, since small files carry more parity than the 19.6% of large ones. Offline addressing of the real 142 MB publication took 31 s and 319 MiB.
+**Decided (Peter, 2026-12-31, about 20:30 UTC).** Asked whether to store without redundancy now and to add a second, coded copy once a mirror runs for others, he answered: "Yes, in general anything that can be reproduced should be stored without redundancy." So level 0 and bare blobs, for everything quoderat stores.
+**His rule, and our reading of it.** The rule is wider than the question, and it narrows the paragraph above about a mirror: a file gets a coded copy only if it could not be made again. What follows is our reading and not his words. Claims, the tables and the tree file can be rebuilt from a publication with the stock tool. The two publications can be fetched from upstream and checked by SHA-256. So nothing quoderat plans to store calls for a coded copy today. A publication whose only copy is on Swarm would, and the coded copy would sit beside the plain one under a reference of its own. Which files a public mirror codes, if any, is settled with the mirror (D10).
+**Consequences.** The upload path names level 0 in every call, since swarmfs's default is 2, and every record states the level. If VLean's authors ask about erasure coding, which the issue names, the answer is this rule.
 
 ## D8 — What is stored, and the index schema
 **Status:** open; S4 ran on 2026-12-31 and recommends a layout; Peter's to close (*revised 2026-12-31*)

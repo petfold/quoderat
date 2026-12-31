@@ -44,7 +44,7 @@ The smallest useful tool, on the pieces Phase 0 proved.
 - [ ] `docs/PROTOCOL.md`: what a reader fetches and checks, with no reference to our code (D17)
 - [ ] `wire.py`: reader and writer for the line format, tested on hand-written files
 - [ ] `vlean.py`: subprocess wrapper, JSON results, timeouts, the keys of the local binary
-- [ ] `swarm.py`: upload at the pinned redundancy level as bare blobs, fetch with length and SHA-256 checks, the local cache
+- [ ] `swarm.py`: upload at redundancy level 0 as bare blobs (D7), fetch with length and SHA-256 checks, the local cache
 - [ ] `index.py`: the catalogue and the tables S4 settled (D8), read by owner and topic, written by a signer
 - [ ] `quoderat mirror`, `pull`, `claim`, `check`, `index`
 - [ ] The unconditional-acceptance report of DESIGN §6, its tests for conditional and trusted-premise results, and the report for a miss

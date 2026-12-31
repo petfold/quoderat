@@ -124,7 +124,7 @@ The sizes are S2's and S6's measurements. A batch is bought whole, so the price 
 
 | For | What S3 gives |
 |---|---|
-| D7, redundancy level | Confirmed on mainnet: level 0 with `put_blob` gives a reference computable offline, and level 2 or a manifest gives another. Peter's to close. |
+| D7, redundancy level | Confirmed on mainnet: level 0 with `put_blob` gives a reference computable offline, and level 2 or a manifest gives another. Peter closed it that evening: level 0. |
 | D9, form (a) | Shared chunks are charged once. A further padded claim of Mathlib's publication costs 3 stamps. |
 | D10, the public mirror | The price table above. The first set fits the smallest batch. Everything for every declaration is one batch of depth 20. |
 | DESIGN §4, fetching | Read a claim plain through a gateway and check SHA-256, then `vlean verify`. Chunk-by-chunk checking costs twenty times the read. |
