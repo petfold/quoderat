@@ -250,7 +250,7 @@ def cmd_mirror_push(args) -> int:
     claims = [n for what, n in plan.objects.values() if what == "claim"]
     say(f"index        {index.where}")
     say(f"head         {plan.root}   {len(plan.head)} blobs, {sum(n for _, n in plan.head):,} bytes, {plan.head_stamps} stamps as recordstore sends them")
-    say(f"objects      {len(plan.objects)} files ({len(claims)} claims), {plan.bytes:,} bytes, {len(plan.chunks):,} distinct chunks")
+    say(f"objects      {len(plan.objects)} files ({len(claims)} claim{'' if len(claims) == 1 else 's'}), {plan.bytes:,} bytes, {len(plan.chunks):,} distinct chunks")
     say(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
     say(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
     url = (args.bee or swarm.bee_url()).rstrip("/")
