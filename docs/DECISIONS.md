@@ -110,10 +110,11 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Peter on the numbers (2026-12-31).** "Cost and lookup cost looks reasonable." The dated prices may stay in the repository. That meets condition 3 of the Phase 0 gate. The questions above stay open.
 
 ## D11 — VLean's address is the identifier for Lean statements
-**Status:** proposed (*revised 2026-12-31*)
+**Status:** closed (Peter, 2026-12-31) (*revised 2026-12-31*)
 **Decision.** quoderat does not define its own hash for Lean statements. The index is keyed by VLean's address as the `vlean` binary computes it.
 **Why.** It already has the properties wanted: a theorem's address leaves out the proof, and it commits to everything the statement mentions.
 **Costs.** It binds us to their hash version (6 at writing), and names are part of the address, so renamed duplicates stay distinct. A third cost was not in the first draft: an address belongs to a build. The same source gives another address under another Lean version, toolchain or Mathlib commit (VLEAN §2). All three are accepted for v0, and DESIGN §5 and §6 answer the third with the `origin` field and the report for a miss.
+**Decided (Peter, 2026-12-31, about 21:05 UTC).** Three choices were put to him, with the three costs above: VLean's address as the `vlean` binary computes it; an identifier of our own, such as a hash of the source text; or the name as the key. He took the first: "yes, VLean's address, no hash of our own". Names stay lookup hints. If upstream takes names out of addresses, which vlean#97 considers, every address changes and the hash version in our keys keeps the old and the new apart.
 
 ## D12 — The general store waits
 **Status:** closed (strategy agreed with Peter, 2026-12-31)
