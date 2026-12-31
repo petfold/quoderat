@@ -94,6 +94,7 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **A name for the index.** `quoderat.eth` and `quoderat.gwei` were both unregistered on Ethereum mainnet on 2026-12-31 (read from ENS's v2 registrar and from the Gwei Name Service's contract). Either can carry a Swarm content hash. About 8 USDC a year for the first, 0.0005 ETH a year for the second. Not needed before Phase 1.
 **S3 (2026-12-31, [results](../spikes/s3/RESULTS.md)).** At 163,415 PLUR per chunk per block: the first set is 577 chunks, depth 17, 13.5 xBZZ a year. Both publications as published are 36,814 chunks, depth 19, 54 a year. Everything that serves any Mathlib declaration is 168,545 chunks, depth 20, 108 a year.
 **Rule meanwhile.** Ask before any spend or mainnet upload. On 2026-12-31 Peter allowed the spikes to use his running mainnet node. S3 used 1,618 stamps of an existing batch, for stand-in bytes only. VLean's own bytes still wait for D4.
+**Peter on the numbers (2026-12-31).** "Cost and lookup cost looks reasonable." The dated prices may stay in the repository. That meets condition 3 of the Phase 0 gate. The questions above stay open.
 
 ## D11 — VLean's address is the identifier for Lean statements
 **Status:** proposed (*revised 2026-12-31*)

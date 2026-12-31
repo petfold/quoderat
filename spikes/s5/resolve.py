@@ -12,6 +12,7 @@ with stand-in bytes of the same lengths.
     .venv/bin/python spikes/s5/resolve.py check NAME --module Challenge --project DIR
     .venv/bin/python spikes/s5/resolve.py check address=H --record  # also store a claim it had to make
     .venv/bin/python spikes/s5/resolve.py check address=H --route open [--pub ROOT]
+    .venv/bin/python spikes/s5/resolve.py check address=H --claims-from URL   # stored claims are fetched from a Bee node or a gateway
 
 It verifies nothing itself. `accepted` is printed only when the vlean binary
 exits 0 with an unconditional acceptance as VLEAN.md §6 defines it.
@@ -28,6 +29,8 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 
 from recordstore import DirBytesStore, FilePointer, RecordStore
 
@@ -75,12 +78,25 @@ class Store:
         self.bytes += len(data)
         return data
 
-    def checked(self, rec: dict, what: str) -> bytes:
+    def from_swarm(self, url: str, ref: str, cap: int) -> bytes:
+        """A whole object from a Bee node or a gateway, by its reference, with the size capped."""
+        try:
+            with urllib.request.urlopen(f"{url.rstrip('/')}/bytes/{ref}", timeout=120) as r:
+                data = r.read(cap + 1)
+        except (urllib.error.URLError, OSError) as e:
+            raise NoResult(f"fetch failed: {ref} from {url}: {e}") from None
+        if len(data) > cap:
+            raise NoResult(f"fetch refused: {ref} is larger than the {cap:,} bytes its record allows")
+        self.requests += 1
+        self.bytes += len(data)
+        return data
+
+    def checked(self, rec: dict, what: str, swarm: str | None = None) -> bytes:
         """A whole object, against its record: length and SHA-256. Kept in the cache by SHA-256."""
         cached = CACHE / rec["sha256"]
         if cached.exists():
             return cached.read_bytes()
-        data = self.read(rec["ref"], cap=rec["bytes"])
+        data = self.from_swarm(swarm, rec["ref"], rec["bytes"]) if swarm else self.read(rec["ref"], cap=rec["bytes"])
         if len(data) != rec["bytes"]:
             raise NoResult(f"{what}: {len(data):,} bytes fetched, the record says {rec['bytes']:,}")
         if hashlib.sha256(data).hexdigest() != rec["sha256"]:
@@ -218,7 +234,7 @@ def claim_header(data: bytes) -> dict:
     return json.loads(data[:data.index(b"\n")])
 
 
-def find_cached(store: Store, cat: RecordStore, address: str, keys: str, notes: list):
+def find_cached(store: Store, cat: RecordStore, address: str, keys: str, notes: list, swarm: str | None = None):
     """A stored claim for the address, fetched and checked. (bytes, record, publication root) or None."""
     for key, pub in cat.items("vlean/h6/pub/"):
         row = claims_row(store, pub["tables"].get("claims"), address)
@@ -227,7 +243,7 @@ def find_cached(store: Store, cat: RecordStore, address: str, keys: str, notes: 
         if pub["keys"] != keys:
             notes.append(f"verifier keys do not match: a claim is recorded under keys {pub['keys'][:8]}…, this verifier has {keys[:8]}…")
             continue
-        data = store.checked(row, "the claim")
+        data = store.checked(row, "the claim", swarm)
         head = claim_header(data)
         if head.get("kind") != "claim" or head.get("before") != EMPTY:
             notes.append(f"the stored claim does not start from the empty tree: its before root is {head.get('before')}")
@@ -346,11 +362,11 @@ def check(args) -> int:
 
         # 2. Find a claim.
         t = time.perf_counter()
-        cached = None if args.route else find_cached(store, cat, address, keys, notes)
+        cached = None if args.route else find_cached(store, cat, address, keys, notes, args.claims_from)
         clock("claims table and claim", t)
         if cached:
             data, rec, root = cached
-            how = "stored claim"
+            how = "stored claim" + (f", fetched from {args.claims_from}" if args.claims_from else "")
         else:
             t = time.perf_counter()
             hit = find_leaf(store, cat, address)
@@ -525,6 +541,7 @@ def seed(_args) -> None:
     conditional = pathlib.Path.home() / ".local/share/quoderat/spikes/s1/controls/28.vclaim"      # S1's row 28: before root replaced
     head("conditional", with_claims({target["address"]: put(conditional.read_bytes())}))
     head("otherkeys", with_claims({target["address"]: published}, keys="f" * 64))
+    head("wrongaddr", with_claims({other["address"]: published}))      # the index gives the published claim for another address
     (HOME / "seed.json").write_text(json.dumps({"target": target["address"], "other": {"name": other["name"], "address": other["address"]},
                                                 "lower": lower_root, "upper": upper_root, "conditional": str(conditional)}, indent=1))
     print(f"store: {sum(1 for _ in STORE.iterdir())} objects; the other declaration is {other['name']} at {other['address']}")
@@ -543,6 +560,7 @@ def main() -> None:
     c.add_argument("--route", choices=["compose", "open"])
     c.add_argument("--pub", help="with --route open: open under this publication's root")
     c.add_argument("--record", action="store_true")
+    c.add_argument("--claims-from", help="fetch stored claims from this Bee node or gateway; the index stays on local disk")
     c.add_argument("--timeout", type=float, default=120)
     c.add_argument("--build-timeout", type=float, default=1800)
     args = ap.parse_args()

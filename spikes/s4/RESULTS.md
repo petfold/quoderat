@@ -16,7 +16,7 @@ The tables were built on this machine from S2's listing of Mathlib's publication
 | recordstore | 0.26.0 at `58d4505`, with coincurve 21.0.0 for the feed's signature |
 | vlean | not used. The listing is S2's, made from the publication at `47a8e7a` |
 
-**What the run used:** 1,331 stamps of the same batch as S3: 517 for the slice and 814 for the catalogue. No xBZZ. With S3's 1,618 that is 2,949 stamps, 0.28% of the batch.
+**What the run used:** 1,331 stamps of the same batch as S3: 517 for the slice and 814 for the catalogue. No xBZZ. With S3's 1,618 that is 2,949 stamps, 0.28% of the batch. Section 8 was measured afterwards and used 775 more: 3,724 in all, 0.36%.
 
 ## 1. The sizes
 
@@ -73,7 +73,7 @@ A row lies 184 rows from its estimate at the median, 606 at the 90th percentile.
 
 ## 3. What the reads cost on Swarm
 
-`.venv/bin/python spikes/s4/reads.py upload a`, then `gateway a`, then `node a` 25 minutes later. One fresh stand-in blob of 2 MiB, reference `4648686db110a64ce6e37164692fdfee67f677d8f60b74953822b5d4a0053da0` as predicted offline. Every lookup reads chunks that no reader had asked for before.
+`.venv/bin/python spikes/s4/reads.py upload a`, then `gateway a`, then `node a` 25 minutes later. One fresh stand-in blob of 2 MiB, reference `4648686db110a64ce6e37164692fdfee67f677d8f60b74953822b5d4a0053da0` as predicted offline. Every lookup reads chunks that no reader had asked for before, or so the script assumed. Section 8 corrects that.
 
 | Lookup, cold | Through | Lookups | Requests | Bytes | Median, ms | 90%, ms | Slowest, ms |
 |---|---|---|---|---|---|---|---|
@@ -85,7 +85,7 @@ A row lies 184 rows from its estimate at the median, 606 at the 90th percentile.
 | `addresses`, one read | the home light node | 5 | 1 | 32,053 | 1,077 | 1,325 | 1,325 |
 | a tree path: 17 ranges together, then 1 | the home light node | 4 | 18 | 1,364 | 1,347 | 1,730 | 1,730 |
 
-- **A cold lookup in either table is one request: 0.2 s through a gateway, 1.1 s through a light node at home.** Halving would be 15 requests in a row.
+- **A cold lookup in either table is one request: 0.2 s through a gateway, 1.1 s through a light node at home.** Halving would be 15 requests in a row. Section 8 takes the two routes apart: the 0.2 s holds on a connection in use, and half of the 1.1 s is Bee reading ahead.
 - **A tree path is two round trips when its ranges go out together**: 0.4 s through the gateway against 3.6 s in turn. S6 left this unmeasured.
 - The runbook asked for 1,000 present and 1,000 absent lookups through the second node. A cold read needs chunks nobody has read, and each costs a slot of a batch that is not ours. So the 2,000 were counted offline, and 8 of each size were timed.
 
@@ -155,13 +155,74 @@ With 3 and 4 the first set and its whole index are about 626 stamps and fit the 
 
 One batch of depth 20, which holds 226,135 at 1% risk: 108 xBZZ a year at S3's price. The tables add 7.9% to the unpacked publication. S3's table had guessed 168,545.
 
+## 8. Why the gateway was faster, and what Bee reads ahead
+
+Peter asked, on seeing section 3, why a public gateway beat his own node. Measured the same day between 15:10 and 15:30 UTC. `spikes/s4/lookahead.py upload b` put a fresh stand-in of 3 MiB on Swarm at 15:18: reference `4f2bdea9664343eb9a1f40e42abadf3ea1b589cca6941ca3516520b446571ab3`, as predicted offline, 775 chunks and 775 stamps. `gateway b` ran 30 s later and `node b` four minutes later, when the node no longer held what it had uploaded. `held b` and `idle b` followed. Each test has chunks of its own, placed so that nothing one read fetches can serve another. The connection times are `curl -w` against the gateway's `/health`. The node's own figures are its `/pingpong/{peer}` and the `bee_retrieval_retrieve_chunk_time` histogram in its `/metrics`.
+
+**This machine is 0.2 s from the gateway, and its node is 0.4 s from its peers. For one read the gateway needs one exchange with us. The node needs up to three with its peers, one after another, and Bee waits for 256 KiB it was not asked for.**
+
+| What | ms |
+|---|---|
+| Gateway: opening a TCP connection | 220, 223, 233 |
+| Gateway: `GET /health` on an open connection, which reads nothing from Swarm | 200, 200, 201, 202 |
+| Gateway: one chunk by its address, never asked for before | 194, 195, 196, 246, 319, 1,201 |
+| Gateway: a table read of 32,053 bytes, never asked for before | 185, 187, 208, after a first of 367 |
+| Home node: `/pingpong` to 12 of its 143 peers | median 400, from 238 to 1,134 |
+| Home node: one chunk by its address, not held | median 592 of 6, from 397 to 1,439; median 402 for 9 chunks of section 3's slice |
+| Home node: every retrieval since it started, 193,211 of them | 2% under 0.25 s, 84% from 0.25 to 0.5 s, 13% from 0.5 to 1 s, 1% longer |
+| Home node: 32 bytes, its first read of the file: the root, an intermediate chunk and a data chunk to fetch | 1,108 |
+| Home node: 32 bytes more, the root and the intermediate chunk now held | 494 |
+| Home node: a table read of 32,053 bytes, not held, as Bee serves it by default | 1,018 and 1,432; section 3 had a median of 1,077 |
+| Home node: the same with read-ahead off | 407, 462, 567, 1,061 |
+| Home node: a table read it holds, read-ahead off | 2 |
+| Home node: one chunk it holds | 1 |
+
+- **The gateway's 0.2 s is mostly the journey.** Half its cold reads took as long as `/health`, which reads nothing. The others took 0.05 to 0.12 s more, or far longer (below). It walks the file's tree of chunks on its own side, and whatever that costs it is small beside the trip from here. I did not look inside the gateway.
+- **The home node walks the tree from here.** Each chunk it lacks is an exchange with a peer, 0.4 s or more over this line, and the levels of a file's tree come one after another. Counting levels fits every figure in the table. That is my reading of the times: the node does not say which chunks it fetched.
+- **A light node is not slow for being light.** It is slow for what it does not hold. What it holds it serves in a millisecond or two, a hundred times faster than the gateway. A full node at home would hold its own neighbourhood's chunks and fetch the rest the same way.
+- **Not every cold read through the gateway is quick.** Of 8 cold reads of 4 KB or less, two took 1.2 and 1.3 s and one took 20 s. Bee asks another peer when the first has not answered within a second (`pkg/retrieval` at v2.8.5, read on 2026-12-31), which fits the first two. The 20 s I cannot explain.
+
+**Bee reads ahead.** Bee 2.8.5 answers `GET /bytes` through a buffer of 256 KiB for a file of up to 10 MB and 512 KiB for a larger one (`pkg/api/bzz.go` at v2.8.5, read the same day). The request header `Swarm-Lookahead-Buffer-Size: 0` turns it off.
+
+| Through the home node | ms |
+|---|---|
+| A table read, not held, by default | 1,018 and 1,432 |
+| Afterwards, the chunk 40 places after the read's start | 2: held |
+| Afterwards, the chunks 100 and 140 places after | 414 to 607: not held |
+| A table read, not held, read-ahead off | 407, 462, 567, 1,061 |
+| Afterwards, the chunk after the read's end | 404: not held |
+| A table read whose own 9 chunks the node holds, by default, the first time | 1,066, and 1,045 in a first try elsewhere |
+| The same again, by default | 4 |
+| The same, read-ahead off | 2 |
+
+- **A read of 9 chunks fetches 64 and waits for them.** That doubled the home node's time: 0.5 s with read-ahead off against 1.0 to 1.4 s. Even a read whose chunks the node already held took a second, for the rest of the 256 KiB.
+- **Section 3 said every lookup read chunks no reader had asked for. Not quite**: an earlier read's 256 KiB could have covered some. The gateway's figures stand, since held or not changes little there. The node's were all above a second, as cold reads are, and this run gives the same.
+- Through the gateway the header's effect cannot be seen from here. A tree path of S6 with read-ahead off took 398 and 1,432 ms through the gateway and 925 and 1,375 ms through the node, two samples each: no clear change from section 3.
+
+**A read of 32 KB does not fit TCP's first flight.** `idle b`, through the gateway, bytes it had served before:
+
+| Read of 32,053 bytes | ms |
+|---|---|
+| On a connection in use | 202 to 206, and 332 and 448 once each |
+| The first after 1 to 5 s idle | 403, 403, 403, and 406 after a read of 32 bytes |
+| 32 bytes after 5 s idle | 201 |
+| The first request of a new connection | 841 in one run; 5,866 in another, which looks like a lost DNS query and was not checked |
+
+- **So 0.2 s holds on a connection in use.** The first table read on an idle connection takes two round trips, 0.4 s. A command that starts, looks one thing up and exits opens a connection first: 0.84 s here. Section 3's medians came from connections in use.
+
+**For the design:**
+
+- Every range read sends `Swarm-Lookahead-Buffer-Size: 0`. A lookup is a few short reads far apart, and reading ahead helps none of them.
+- A lookup keeps one connection open and sends what it can together. Section 3 already showed that for the tree path.
+- The times are this machine's: a home line 0.2 s from the gateway. A reader near the network would see less by both routes.
+
 ## What S4 settles
 
-The pass is Peter's to give: the runbook leaves the bound on a cold lookup to him.
+The pass is Peter's to give: the runbook leaves the bound on a cold lookup to him. He gave it on 2026-12-31, before section 8 was measured: "Cost and lookup cost looks reasonable."
 
 | For | What S4 gives |
 |---|---|
-| The question | Yes. A cold lookup for any Mathlib declaration, by address or by name, is one fetch of 32 to 38 KB: 0.2 s through a gateway, 1.1 s through a home light node. The two tables are 6,918 chunks beside a publication of 92,172. |
+| The question | Yes. A cold lookup for any Mathlib declaration, by address or by name, is one fetch of 32 to 38 KB: 0.2 s through a gateway on a connection in use and 0.4 s on an idle one; 1.1 s through a home light node, or 0.5 s with Bee's read-ahead turned off (section 8). The two tables are 6,918 chunks beside a publication of 92,172. |
 | D8, the index schema | The layout of section 6. The main change from DESIGN §5: claims move from recordstore records to a table. |
 | DESIGN §5 | Addresses are not spread over all values, so the estimate needs `span` and `reach` from the writer. |
 | D17, the read path as a protocol | A lookup is one range request and a scan of fixed rows. The catalogue read is the part that needs recordstore's trie, and it shrinks to a few records. |
@@ -172,5 +233,7 @@ The pass is Peter's to give: the runbook leaves the bound on a cold lookup to hi
 - recordstore sends every one-chunk blob at redundancy level 1, three stamps each. For an index of many small records a level-0 option would cut the postage to a third.
 - A `get` walks the trie one fetch at a time: 8 or 9 round trips for a key among a hundred.
 - `swarmfs.stamps.overflow_risk` raises `OverflowError` for very large counts, such as 10.8 million chunks at depth 24. `catalogue.py` sums in logarithms instead.
+- swarmfs has no way to send `Swarm-Lookahead-Buffer-Size` with `bytes_get` or a range read. Without it Bee fetches 256 KiB for any range and waits for it (section 8).
+- S3's chunk-checked read took 0.22 s a chunk. That is one round trip a chunk from this machine, the chunks fetched in turn.
 
 Not done: the catalogue at 1,000 claims on Swarm (counted offline only), the first draft's form at full size, and anything with VLean's real tables on the network. The last waits for D4.

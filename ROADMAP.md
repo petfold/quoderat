@@ -30,7 +30,7 @@ Spikes, in the order they run:
 
 1. S1 and S5 pass: the Riemann hypothesis claim, fetched from Swarm by address, is accepted unconditionally on a CPU-only machine, and the wrong-address and tampered-file controls are rejected.
 2. S6 gives at least one way to serve a claim for a Mathlib declaration without the publication. Without one, quoderat adds little to a file on GitHub, and the project stops or waits for upstream.
-3. S3 and S4 give a storage and lookup cost Peter accepts after seeing the numbers.
+3. S3 and S4 give a storage and lookup cost Peter accepts after seeing the numbers. *Accepted on 2026-12-31.*
 4. D4 is closed, or Peter decides to go on with a local-only demo.
 5. Neither VLean's authors nor Ix's have shipped lookup of claims by address that is open to other publishers (D13). A download location for their own Mathlib proof does not count.
 

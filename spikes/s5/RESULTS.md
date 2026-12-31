@@ -12,9 +12,9 @@ Run on 2026-12-31, between 14:40 and 15:00 UTC. Everything here was **run** unle
 | OS | Ubuntu 26.04.1 LTS, Linux 7.0.0-56 |
 | vlean | `47a8e7ae`, built in S1; keys file SHA-256 `06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476` |
 | swarmfs, recordstore | 0.16.0 at `8056ad2`, for references computed offline; 0.26.0 at `58d4505`, for the head |
-| Bee | not used |
+| Bee | not used, but for one request to the public gateway that was meant to miss (control 9) |
 
-The resolver is `spikes/s5/resolve.py`, 556 lines. `seed` is the writer side: it fills the store and builds the index as S4 recommends, with a recordstore head of four records, and for each publication the `addresses`, `names` and `claims` tables. `check` is the reader.
+The resolver is `spikes/s5/resolve.py`, 574 lines. `seed` is the writer side: it fills the store and builds the index as S4 recommends, with a recordstore head of four records, and for each publication the `addresses`, `names` and `claims` tables. `check` is the reader.
 
 ## 1. A stored claim
 
@@ -108,6 +108,8 @@ Each must fail closed. `A` is the address of `riemannHypothesis` at Mathlib v4.3
 | 6 | a claim recorded under other keys | `no result verifier keys do not match: the publication is recorded under keys ffffffff…, this verifier has 06617653…` | 2 | yes, by the record |
 | 7 | `vlean` missing | `no result the vlean binary is missing: /nonexistent/vlean` | 2 | yes |
 | 7b | `vlean` given 0.001 s | `no result vlean verify did not finish in 0.001 s` | 2 | yes |
+| 8 | the index gives the published claim for another address | `rejected 4aba957b…b761` / `by vlean verify: requested address missing: 4aba957b…b761` / `this is the verifier's answer about this claim file, not about the statement` | 1 | yes |
+| 9 | the stored claim asked of the public gateway, where nobody has put it: `check address=A --claims-from https://api.gateway.ethswarm.org` | `no result fetch failed: 5d8022cb…5371 from https://api.gateway.ethswarm.org: HTTP Error 404: Not Found`, after 4.2 s | 2 | yes |
 | + | an inductive type by name, `Nat` | `no result this kind of declaration needs your export` | 2 | DESIGN §6 |
 | + | a name the index does not have | `no result the index has no declaration named …. That is a miss, not a verdict` | 2 | |
 | + | an address the index does not have | `no result no claim for …` / `a miss is not a verdict on the statement` | 2 | |
@@ -125,7 +127,7 @@ Notes on four of them:
 | For | What S5 gives |
 |---|---|
 | The question | From an address to an accepted stored claim: 0.11 s here, under 2 s estimated on Swarm with a known root. From a statement: 104 s, all of it Lean. From a name with no stored claim: 0.44 s here by composing, 2 to 6 s estimated on Swarm. |
-| Gate 1 of the roadmap | **Half.** The claim was accepted unconditionally and the controls failed closed, but the claim came from a local store. The gate says "fetched from Swarm". That run needs D4 closed, or a Bee that is not on mainnet. The script is ready for it. |
+| Gate 1 of the roadmap | **Half.** The claim was accepted unconditionally and the controls failed closed, but the claim came from a local store. The gate says "fetched from Swarm". That run needs D4 closed, or a Bee that is not on mainnet. The script is ready for it: `check … --claims-from URL` fetches a stored claim from a node or a gateway by its reference, then checks its length and SHA-256 as before. Control 9 ran that against the gateway, which does not have the claim. |
 | D9 | Composing works inside a resolver. It beats opening by 14 s and 630 MB of memory, and by 375 MB of download. |
 | D8 | The layout S4 recommends carries every path here: a head of four records and three tables for each publication. |
 | D14, D15 | Hold as designed. The resolver checks the before root itself. `vlean hash` runs first and the comparator after. |

@@ -69,7 +69,7 @@ What was run on the real files is the offline half: `swarmfs.content_address` on
 - **The header of a stored file is readable without the file**: 233 bytes in 0.2 s, or 1 s with the connection to open.
 - **Through the gateway a range read costs 0.2 s, cold or warm.** The request's round trip is the cost. Fetching a chunk the gateway has never seen adds at most 0.2 s more.
 - **Through a light node at home a cold range read costs 1.2 s**, and a few milliseconds once the node holds the chunk. Straight after an upload the node still holds most chunks.
-- So a lookup of *n* cold range reads in a row is *n* × 0.2 s through a gateway and *n* × 1.2 s through a home light node. Reads that do not depend on each other should go out together. S4 and S5 measure that.
+- So a lookup of *n* cold range reads in a row is *n* × 0.2 s through a gateway and *n* × 1.2 s through a home light node. Reads that do not depend on each other should go out together. S4 and S5 measure that. S4 section 8, measured later the same day, takes the two routes apart: this machine is 0.2 s from the gateway, the home node fetches each level of a file's tree from peers 0.4 s away, and half of its 1.2 s is Bee reading ahead.
 
 ## 4. Whole reads
 
