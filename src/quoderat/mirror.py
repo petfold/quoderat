@@ -1,0 +1,292 @@
+"""The writer's side (docs/DESIGN.md §7): an index built in a directory, then pushed.
+
+A mirror is built on local disk first: records for publications, claims made
+with `vlean open` and checked with `vlean verify`, and the tables. Nothing
+here touches a network until `push` is told to upload, and that spends
+postage: ask the batch's owner first.
+
+A claim is recorded only after the verifier on this machine accepted it
+unconditionally. That check is the writer's care for its readers and not
+something a reader relies on: a reader runs the verifier again.
+"""
+
+from __future__ import annotations
+
+import datetime
+import gzip
+import hashlib
+import pathlib
+import tarfile
+import tempfile
+from dataclasses import dataclass, field
+
+from . import swarm, wire
+from .index import TOPIC, IndexWriter, claims_rows
+from .resolve import Axioms
+from .vlean import EMPTY_ROOT, Verifier, Vlean
+
+
+class MirrorProblem(Exception):
+    """The writer cannot do what was asked."""
+
+
+def today() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+def name_verifier(vlean: Vlean, keys_file=None, commit: str | None = None) -> Verifier:
+    """The verifier every record written here names: the SHA-256 of its keys file and a commit that carries it (D6)."""
+    local = vlean.identity()
+    keys = hashlib.sha256(pathlib.Path(keys_file).read_bytes()).hexdigest() if keys_file else local.keys
+    commit = commit or local.commit
+    if not keys or not commit:
+        raise MirrorProblem("the verifier has no name: run a vlean built inside its checkout, or pass --keys-file and --commit")
+    return Verifier(local.binary, keys, commit, "given" if keys_file else local.source)
+
+
+def _digest(path) -> tuple:
+    sha, size = hashlib.sha256(), 0
+    with open(path, "rb") as f:
+        while block := f.read(1 << 20):
+            sha.update(block)
+            size += len(block)
+    return size, sha.hexdigest()
+
+
+def _unpacked_digest(packed: pathlib.Path, encoding: str, member: str | None) -> str | None:
+    """The SHA-256 of what a packed source unpacks to, read as a stream. Nothing is written to disk."""
+    sha = hashlib.sha256()
+    if encoding == "gzip":
+        with gzip.open(packed, "rb") as f:
+            while block := f.read(1 << 20):
+                sha.update(block)
+        return sha.hexdigest()
+    if encoding == "tar+gzip":
+        with tarfile.open(packed, "r|gz") as tar:
+            for entry in tar:
+                if entry.isfile() and pathlib.PurePosixPath(entry.name).name == member:
+                    f = tar.extractfile(entry)
+                    while block := f.read(1 << 20):
+                        sha.update(block)
+                    return sha.hexdigest()
+        return None
+    return _digest(packed)[1]
+
+
+def add_publication(writer: IndexWriter, verifier: Verifier, path, *, url: str | None = None, packed=None,
+                    origin: dict | None = None, lean: str | None = None) -> tuple:
+    """Write the record of a publication from a local copy of it. The publication itself is listed, not stored.
+
+    With `url`, the record names where the file can be had and the length and SHA-256 of the file as served
+    there (`packed`). A reader can then recognise the right bytes wherever they come from (DESIGN §4).
+    """
+    path = pathlib.Path(path)
+    pub = wire.scan_publication(path)
+    root = pub.header.get("after")
+    if not swarm.is_hex64(root):
+        raise MirrorProblem(f"{path}: the header has no after root")
+    sources = []
+    if url:
+        packed = pathlib.Path(packed) if packed else path
+        name = packed.name
+        encoding = "tar+gzip" if name.endswith((".tar.gz", ".tgz")) else "gzip" if name.endswith(".gz") else "identity"
+        size, sha = _digest(packed)
+        source = {"url": url, "bytes": size, "sha256": sha, "encoding": encoding}
+        if encoding == "tar+gzip":
+            source["member"] = path.name
+        if _unpacked_digest(packed, encoding, path.name) != pub.sha256:
+            raise MirrorProblem(f"{packed} does not unpack to the bytes of {path}")
+        sources.append(source)
+    record = {
+        "before": pub.header.get("before"), "base": pub.base, "keys": verifier.keys,
+        "wire": pub.header.get("version"), "hash": pub.header.get("hash_version"), "decls": pub.leaves,
+        "plain": {"bytes": pub.bytes, "sha256": pub.sha256},
+        "sources": sources, "origin": origin or {}, "added": today(),
+    }
+    writer.put_keys(verifier.keys, verifier.commit, lean)
+    writer.put_publication(root, record)
+    return root, record
+
+
+@dataclass
+class Made:
+    """What became of the claims that were asked for."""
+
+    root: str
+    stored: list = field(default_factory=list)           # (name, address, record)
+    refused: list = field(default_factory=list)          # (name, address, why the verifier did not accept)
+    missing: list = field(default_factory=list)          # names the publication does not have
+    ambiguous: list = field(default_factory=list)        # names with more than one address in the publication
+
+
+def add_claims(writer: IndexWriter, vlean: Vlean, publication, names, axioms: Axioms, bases=()) -> Made:
+    """Make a padded claim for each named declaration of a publication, check each, and record those accepted.
+
+    `vlean open` writes one claim with an opening for every address; it is split into one claim per opening,
+    padded so that the proof starts on a chunk boundary (D9, form (a)). Each goes to `vlean verify` before it
+    is recorded. A declaration the verifier does not accept on its own, such as an inductive type, is left out.
+    """
+    names = list(dict.fromkeys(names))
+    pub = wire.scan_publication(publication, names)
+    root = pub.header.get("after")
+    if pub.header.get("before") != EMPTY_ROOT:
+        raise MirrorProblem("this publication does not start from the empty tree: claims from it would be conditional (D14)")
+    if writer.publication(root) is None:
+        raise MirrorProblem(f"no record for the publication with root {root}: add it first with `quoderat mirror pub`")
+    made = Made(root)
+    wanted = {}
+    for name in names:
+        addresses = sorted(set(pub.found.get(name, [])))
+        if not addresses:
+            made.missing.append(name)
+        elif len(addresses) > 1:
+            made.ambiguous.append(name)
+        else:
+            wanted[addresses[0]] = name
+    if not wanted:
+        return made
+    with tempfile.TemporaryDirectory(prefix="quoderat-") as scratch:
+        tmp = pathlib.Path(scratch)
+        out = tmp / "opened.vclaim"
+        run = vlean.open(publication, [f"address={a}" for a in wanted], out, bases)
+        if run.exit != 0 or not out.is_file():
+            raise MirrorProblem(f"vlean open did not write a claim (exit {run.exit}): {run.reason}")
+        claims = wire.split_claim(out.read_bytes())
+        accepted = {}
+        one = tmp / "one.vclaim"
+        for address, name in wanted.items():
+            data = claims.get(address)
+            if data is None:
+                made.refused.append((name, address, "vlean open wrote no opening for it"))
+                continue
+            one.write_bytes(data)
+            v = vlean.verify(one, address, axioms.addresses)
+            if v.unconditional_for(address, axioms.addresses):
+                accepted[address] = (data, name)
+            else:
+                made.refused.append((name, address, v.shortfall(address, axioms.addresses) if v.accepted else v.reason))
+    recs = writer.add_claims(root, accepted)
+    made.stored = [(name, address, recs[address]) for address, (_, name) in accepted.items()]
+    return made
+
+
+def add_claim_file(writer: IndexWriter, vlean: Vlean, verifier: Verifier, path, axioms: Axioms, name: str | None = None,
+                   probe: bool = False) -> tuple:
+    """Record a claim that already exists as a file, byte for byte, after the verifier accepted it.
+
+    With `probe`, it also becomes the probe claim for this verifier's keys: the claim a reader runs to tell
+    a bad claim from a verifier built with other keys (D6).
+    """
+    data = pathlib.Path(path).read_bytes()
+    claim = wire.read_claim(data)
+    if claim.kind != "claim" or claim.before != EMPTY_ROOT:
+        raise MirrorProblem("only claims from the empty tree are recorded (D14)")
+    if len(claim.openings) != 1:
+        raise MirrorProblem(f"{path} has {len(claim.openings)} openings: record one claim for each")
+    address, root = claim.openings[0]["address"], claim.after
+    if writer.publication(root) is None:
+        raise MirrorProblem(f"no record for the publication with root {root}: add it first with `quoderat mirror pub`")
+    v = vlean.verify(path, address, axioms.addresses)
+    if not v.unconditional_for(address, axioms.addresses):
+        raise MirrorProblem(f"the verifier did not accept {path} unconditionally: "
+                            + (v.shortfall(address, axioms.addresses) if v.accepted else v.reason))
+    rec = writer.add_claims(root, {address: (data, name)})[address]
+    if probe:
+        writer.set_probe(verifier.keys, address, rec)
+    return address, root, rec
+
+
+# ---------------------------------------------------------------- pushing a directory to Swarm
+
+@dataclass
+class Plan:
+    """What pushing an index would put on Swarm, counted offline."""
+
+    root: str
+    objects: dict                 # reference -> (what it is, bytes)
+    chunks: set                   # the address of every chunk of every object, shared ones once
+    head: list                    # (reference, bytes) of each blob of the head
+    head_stamps: int
+
+    @property
+    def bytes(self) -> int:
+        return sum(n for _, n in self.objects.values())
+
+    @property
+    def stamps(self) -> int:
+        return len(self.chunks) + self.head_stamps + 1          # and one for the feed's update
+
+
+def plan_push(index) -> Plan:
+    """Everything the head leads to: tables, claims and the head's own blobs, with every chunk address computed."""
+    from swarmfs.splitter import redundancy_for
+    from swarmfs.stamps import stamped_chunks
+
+    objects, chunks = {}, set()
+
+    def take(rec, what):
+        if rec["ref"] in objects:
+            return
+        data = index.blobs.read(rec["ref"], cap=rec["bytes"])
+        ref, addresses = swarm.split(data)
+        if ref != rec["ref"] or len(data) != rec["bytes"]:
+            raise MirrorProblem(f"{what} {rec['ref']} is not what its record says: the directory is damaged")
+        objects[ref] = (what, len(data))
+        chunks.update(addresses)
+
+    for root, pub in index.publications():
+        for name, rec in sorted(pub.get("tables", {}).items()):
+            take(rec, f"the {name} table")
+        table = index.table(root, pub, "claims") or b""
+        for _, rec in claims_rows(table):
+            take(rec, "claim")
+    head, head_stamps = [], 0
+    store = index.records.blobs
+    for _, ref in index.records.refs_under(""):
+        if ref in {r for r, _ in head}:
+            continue
+        size = len(store.get(ref))
+        head.append((ref, size))
+        # recordstore sends a blob of one chunk at level 1: the chunk and two copies (DESIGN §5)
+        head_stamps += stamped_chunks(max(1, -(-size // wire.CHUNK)), redundancy=redundancy_for(size))
+    return Plan(index.root, objects, chunks, head, head_stamps)
+
+
+def bucket_fit(chunks: set, buckets: dict) -> tuple:
+    """Would these chunks fit a batch as it is now? (fullest bucket after, slots a bucket has).
+
+    `buckets` is a node's answer to GET /stamps/<batch>/buckets. A chunk goes to the bucket its address
+    starts with, and a batch is full when any one bucket is (DESIGN §4).
+    """
+    depth, bucket_depth = buckets["depth"], buckets["bucketDepth"]
+    load = {b["bucketID"]: b["collisions"] for b in buckets["buckets"]}
+    for address in chunks:
+        bucket = int(address[:8], 16) >> (32 - bucket_depth)
+        load[bucket] = load.get(bucket, 0) + 1
+    return max(load.values(), default=0), 1 << (depth - bucket_depth)
+
+
+def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: str = "auto", say=print) -> str:
+    """Upload what the plan lists and point the feed at the head. Spends postage on the node at `url`.
+
+    Files go up as bare blobs at redundancy level 0, and each must come back under the reference computed
+    from its bytes (D7). The head's blobs go as recordstore sends them. Returns the feed's owner address.
+    """
+    from recordstore import BeeBytesStore, SwarmFeedPointer
+
+    for ref, (what, _) in plan.objects.items():
+        got = swarm.upload(index.blobs.read(ref, cap=plan.objects[ref][1]), url, batch)
+        if got != ref:
+            raise MirrorProblem(f"{what} went up as {got}, not {ref}")
+    say(f"uploaded {len(plan.objects)} objects")
+    bee = BeeBytesStore(url, batch)
+    store = index.records.blobs
+    for ref, _ in plan.head:
+        got = bee.put(store.get(ref))
+        if got != ref:
+            raise MirrorProblem(f"a blob of the head went up as {got}, not {ref}")
+    pointer = SwarmFeedPointer(url, topic, signer=signer, postage_batch_id=bee.batch)
+    pointer.set(plan.root)
+    say(f"head {plan.root} published")
+    return pointer.owner
+

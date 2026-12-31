@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quoderat"
+version = "0.1.0"
+description = "Fetch a VLean claim for a Lean declaration from Ethereum Swarm and hand it to the vlean verifier. Transport and index: it verifies nothing itself."
+readme = "README.md"
+requires-python = ">=3.11"
+keywords = ["lean", "vlean", "swarm", "ethereum", "content-addressed", "proofs"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+license = { text = "BSD-3-Clause" }
+# recordstore reads the head of the index; swarmfs computes Swarm references
+# offline. The vlean binary is not a Python dependency: build it from
+# github.com/zksecurity/vlean and name it in QUODERAT_VLEAN.
+dependencies = [
+    "recordstore[bee]>=0.26.0",
+    "swarmfs>=0.16.0",
+]
+
+[project.optional-dependencies]
+# publishing an index: a signed Swarm feed needs coincurve
+write = ["recordstore[feeds]>=0.26.0"]
+test = ["pytest"]
+
+[project.scripts]
+quoderat = "quoderat.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/petfold/quoderat"
+Repository = "https://github.com/petfold/quoderat"
+Issues = "https://github.com/petfold/quoderat/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

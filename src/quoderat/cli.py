@@ -1,0 +1,367 @@
+"""The command line (docs/DESIGN.md §10).
+
+    quoderat check SELECTOR (--standard-axioms | --no-axioms | --allow-axiom H…) [--module MOD [--project DIR] | --export FILE]
+    quoderat claim SELECTOR -o FILE
+    quoderat pull ROOT [--from FILE_OR_URL]
+    quoderat index show | names | root | prove KEY
+    quoderat axioms (--module MOD [--project DIR] | --export FILE)
+    quoderat mirror pub | claims | claim | push
+
+A selector is a display name or address=H. Exit codes of `check`: 0 accepted
+unconditionally, 1 rejected by the verifier, 2 no result.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import sys
+
+from . import __version__, mirror, pull, swarm
+from .index import TOPIC, IndexProblem, open_index
+from .resolve import Axioms, NoResult, Request, Resolver, Usage
+from .vlean import STANDARD_AXIOM_NAMES, STANDARD_AXIOMS, Vlean, VleanUnavailable
+from .wire import WireError
+
+
+def _axioms(args) -> Axioms | None:
+    chosen = [bool(args.standard_axioms), bool(args.no_axioms), bool(args.allow_axiom)]
+    if sum(chosen) > 1:
+        raise Usage("give one of --standard-axioms, --no-axioms and --allow-axiom")
+    if args.standard_axioms:
+        return Axioms.standard()
+    if args.no_axioms:
+        return Axioms.none()
+    if args.allow_axiom:
+        return Axioms.given([a.lower() for a in args.allow_axiom])
+    return None
+
+
+def _vlean(args) -> Vlean:
+    return Vlean(args.vlean, timeout=args.timeout, build_timeout=args.build_timeout)
+
+
+def _resolver(args, vlean: Vlean) -> Resolver:
+    url = (args.bee or swarm.bee_url()).rstrip("/")
+    opener = lambda counted: open_index(args.index, url=url, refresh=args.refresh, ceiling=args.max_bytes, counted=counted)     # noqa: E731
+    return Resolver(vlean, opener, url, args.max_bytes)
+
+
+def _request(args, axioms: Axioms | None) -> Request:
+    if args.export and args.module:
+        raise Usage("give --module or --export, not both")
+    if args.project and not args.module:
+        raise Usage("--project goes with --module")
+    return Request(args.selector, axioms, args.module, args.project, args.export, getattr(args, "claim", None))
+
+
+def _show_commands(args, vlean: Vlean) -> None:
+    if args.show_command:
+        for line in vlean.commands:
+            print(f"+ {line}", file=sys.stderr)
+
+
+def cmd_check(args) -> int:
+    vlean = _vlean(args)
+    report = _resolver(args, vlean).check(_request(args, _axioms(args)))
+    print(json.dumps(report.as_dict(), indent=1) if args.json else report.text())
+    _show_commands(args, vlean)
+    if args.verbose and report.seconds is not None:
+        print(f"{report.seconds:.2f} s", file=sys.stderr)
+    return report.exit_code
+
+
+def cmd_claim(args) -> int:
+    vlean = _vlean(args)
+    try:
+        loc, found = _resolver(args, vlean).claim(_request(args, None))
+    except NoResult as e:
+        print("no result    " + ("\n" + " " * 13).join(e.lines))
+        return 2
+    finally:
+        _show_commands(args, vlean)
+    out = pathlib.Path(args.output)
+    out.write_bytes(found.data)
+    if args.json:
+        print(json.dumps({"address": loc.address, "provenance": loc.provenance, "statement": loc.statement, "file": str(out),
+                          "ref": found.ref, "bytes": len(found.data), "sha256": swarm.sha256(found.data), "how": found.how,
+                          "verified": False}, indent=1))
+    else:
+        print(f"claim        {loc.address}   written to {out}")
+        print(f"statement    {loc.statement}")
+        print(f"claim        {found.describe()}")
+        print(f"not verified. To check it: vlean verify {out} --address {loc.address} {Axioms.standard().flags()}")
+    return 0
+
+
+def cmd_pull(args) -> int:
+    """Fetch a publication into the local cache, so that claims for its declarations can be opened on this machine."""
+    index = open_index(args.index, url=args.bee, refresh=args.refresh)
+    ceiling = args.max_bytes if args.max_bytes != swarm.DEFAULT_CEILING else pull.DEFAULT_CEILING
+    pull.pull(index, args.root.lower(), source_given=args.source, ceiling=ceiling)
+    return 0
+
+
+def cmd_index(args) -> int:
+    index = open_index(args.index, url=args.bee, refresh=args.refresh, ceiling=args.max_bytes)
+    if args.what == "root":
+        print(index.root)
+        return 0
+    if args.what == "prove":
+        if not args.key:
+            raise Usage("index prove needs a key, such as meta/schema")
+        print(json.dumps(index.records.prove(args.key, addressing="swarm"), indent=1))
+        return 0
+    pubs = index.publications()
+    if args.what == "names":
+        hits, notes = index.named()
+        for address, name, _, _ in hits:
+            print(f"{address} {name}")
+        for note in notes:
+            print(f"quoderat: {note}", file=sys.stderr)
+        return 0
+    shown = {"index": index.where, "root": index.root, "keys": {}, "publications": {}}
+    for root, pub in pubs:
+        keys = pub.get("keys")
+        if swarm.is_hex64(keys) and keys not in shown["keys"]:
+            shown["keys"][keys] = index.keys_record(keys)
+        shown["publications"][root] = pub
+    if args.json:
+        print(json.dumps(shown, indent=1))
+        return 0
+    print(f"index        {index.where}")
+    print(f"root         {index.root}")
+    for keys, rec in shown["keys"].items():
+        rec = rec or {}
+        probe = rec.get("probe") or {}
+        print(f"keys         {keys}   commits {', '.join(c[:8] for c in rec.get('commits', [])) or 'none recorded'}"
+              + (f"   probe {probe.get('address')}" if probe else "   no probe"))
+    for root, pub in pubs:
+        start = "from the empty tree" if pub.get("base") is None else f"on the base {pub.get('base')}"
+        tables = pub.get("tables") or {}
+        origin = ", ".join(f"{k} {v}" for k, v in (pub.get("origin") or {}).items())
+        print(f"publication  {root}   {start}   {pub.get('decls', 0):,} declarations" + (f"   built from {origin}" if origin else ""))
+        for source in pub.get("sources") or []:
+            print(f"             source {source.get('url') or 'bzz://' + str(source.get('ref'))}   {source.get('encoding')}   "
+                  f"{source.get('bytes', 0):,} bytes   sha256 {source.get('sha256')}")
+        print(f"             claims stored: {(tables.get('claims') or {}).get('rows', 0)}, "
+              f"with a name: {(tables.get('claim_names') or {}).get('rows', 0)}")
+        if pull.cached_path(root).is_file():
+            print(f"             in your cache: {pull.cached_path(root)}")
+    return 0
+
+
+def cmd_axioms(args) -> int:
+    """Derive the standard axioms' addresses from the user's own project or export, with `vlean hash`."""
+    vlean = _vlean(args)
+    out, status = {}, 0
+    for name in STANDARD_AXIOM_NAMES:
+        run = vlean.hash(name, args.module, args.project, args.export)
+        address = run.json.get("address")
+        if run.exit != 0 or not swarm.is_hex64(address):
+            print(f"quoderat: vlean hash gave no address for {name} (exit {run.exit}): {run.reason}", file=sys.stderr)
+            status = 2
+            continue
+        out[name] = address
+        if not args.json:
+            same = "as this tool's table has it" if STANDARD_AXIOMS.get(address) == name else "NOT what this tool's table has"
+            print(f"{address} {name}   ({same})")
+    if args.json:
+        print(json.dumps(out, indent=1))
+    _show_commands(args, vlean)
+    return status
+
+
+def _writer(args):
+    if not args.index:
+        raise Usage("name the directory the index is built in with --index DIR")
+    return open_index(args.index, writable=True, ceiling=args.max_bytes)
+
+
+def cmd_mirror_pub(args) -> int:
+    vlean = _vlean(args)
+    writer = _writer(args)
+    verifier = mirror.name_verifier(vlean, args.keys_file, args.commit)
+    origin = dict(pair.split("=", 1) for pair in args.origin)
+    root, record = mirror.add_publication(writer, verifier, args.file, url=args.url, packed=args.packed, origin=origin,
+                                          lean=origin.get("lean"))
+    head = writer.commit(f"publication {root[:12]}")
+    print(f"publication  {root}   {record['decls']:,} declarations   keys {verifier.keys}")
+    print(f"head         {head}")
+    return 0
+
+
+def cmd_mirror_claims(args) -> int:
+    vlean = _vlean(args)
+    writer = _writer(args)
+    axioms = _axioms(args)
+    if axioms is None:
+        raise Usage("say which axioms the claims may rest on: --standard-axioms, --no-axioms or --allow-axiom H")
+    names = list(args.name)
+    if args.names_from:
+        names += [ln.strip() for ln in pathlib.Path(args.names_from).read_text().splitlines() if ln.strip() and not ln.startswith("#")]
+    if not names:
+        raise Usage("name the declarations, or give --names-from FILE")
+    made = mirror.add_claims(writer, vlean, args.publication, names, axioms, args.base)
+    head = writer.commit(f"{len(made.stored)} claims of {made.root[:12]}")
+    chunks = set()
+    for _, _, rec in made.stored:
+        chunks |= swarm.split(writer.blobs.read(rec["ref"], cap=rec["bytes"]))[1]
+    print(f"asked for {len(dict.fromkeys(names))}; stored {len(made.stored)} claims, {sum(r['bytes'] for *_, r in made.stored):,} bytes, "
+          f"{len(chunks):,} distinct chunks")
+    for name in made.missing:
+        print(f"not in the publication: {name}")
+    for name in made.ambiguous:
+        print(f"more than one declaration of that name in the publication: {name}")
+    for name, address, why in made.refused:
+        print(f"not accepted by the verifier, so not stored: {name} {address}: {why}")
+    print(f"head         {head}")
+    _show_commands(args, vlean)
+    return 0
+
+
+def cmd_mirror_claim(args) -> int:
+    vlean = _vlean(args)
+    writer = _writer(args)
+    axioms = _axioms(args)
+    if axioms is None:
+        raise Usage("say which axioms the claim may rest on: --standard-axioms, --no-axioms or --allow-axiom H")
+    verifier = mirror.name_verifier(vlean, args.keys_file, args.commit)
+    address, root, rec = mirror.add_claim_file(writer, vlean, verifier, args.file, axioms, args.name, args.probe)
+    head = writer.commit(f"claim for {address[:12]}")
+    print(f"claim        {address}   bzz://{rec['ref']}   {rec['bytes']:,} bytes   {rec['chunks']} chunks   sha256 {rec['sha256']}"
+          + ("   (the probe for these keys)" if args.probe else ""))
+    print(f"head         {head}")
+    return 0
+
+
+def cmd_mirror_push(args) -> int:
+    index = open_index(args.index, ceiling=args.max_bytes)
+    plan = mirror.plan_push(index)
+    from swarmfs.stamps import depth_for_addresses
+    claims = [n for what, n in plan.objects.values() if what == "claim"]
+    print(f"index        {index.where}")
+    print(f"head         {plan.root}   {len(plan.head)} blobs, {sum(n for _, n in plan.head):,} bytes, {plan.head_stamps} stamps as recordstore sends them")
+    print(f"objects      {len(plan.objects)} files ({len(claims)} claims), {plan.bytes:,} bytes, {len(plan.chunks):,} distinct chunks")
+    print(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
+    print(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
+    url = (args.bee or swarm.bee_url()).rstrip("/")
+    if args.batch_check or args.upload:
+        import swarmfs
+        client = swarmfs.SyncSwarmClient(url)
+        usable = [s for s in client.stamps_list() if s.get("usable")]
+        if len(usable) != 1 and args.batch == "auto":
+            raise Usage(f"the node at {url} has {len(usable)} usable batches: name one with --batch")
+        batch = usable[0]["batchID"] if args.batch == "auto" else args.batch
+        fullest, slots = mirror.bucket_fit(plan.chunks, client.stamp_buckets(batch))
+        fits = fullest <= slots
+        print(f"batch        on the node at {url}: its fullest bucket would hold {fullest} of {slots} after the chunks whose addresses are known"
+              + ("" if fits else ": THEY DO NOT FIT"))
+        if not fits:
+            return 2
+    if not args.upload:
+        print("nothing uploaded. --upload sends it, which spends postage: ask the batch's owner first.")
+        return 0
+    signer = os.environ.get("QUODERAT_SIGNER")
+    if not signer:
+        raise Usage("set QUODERAT_SIGNER to the private key of the index feed")
+    owner = mirror.push(index, plan, url, signer, args.topic, args.batch)
+    print(f"readers follow it with QUODERAT_INDEX={owner}:{args.topic}")
+    return 0
+
+
+def build() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--index", help="the index: OWNER:TOPIC of a feed, or a directory (default: $QUODERAT_INDEX)")
+    common.add_argument("--bee", help="Bee API or gateway to read from (default: $QUODERAT_BEE_URL, then $BEE_API_URL, then localhost:1633)")
+    common.add_argument("--vlean", help="the vlean binary (default: $QUODERAT_VLEAN, then vlean on PATH)")
+    common.add_argument("--json", action="store_true")
+    common.add_argument("--show-command", action="store_true", help="print every vlean command that was run")
+    common.add_argument("--timeout", type=float, default=120.0, help="seconds allowed for one run of the verifier")
+    common.add_argument("--build-timeout", type=float, default=1800.0, help="seconds allowed for a run that builds a Lean project")
+    common.add_argument("--max-bytes", type=int, default=swarm.DEFAULT_CEILING, help="the largest object fetched")
+    common.add_argument("--refresh", action="store_true", help="ask the index feed for its newest root first")
+    common.add_argument("-v", "--verbose", action="store_true")
+
+    axioms = argparse.ArgumentParser(add_help=False)
+    axioms.add_argument("--standard-axioms", action="store_true", help="allow propext, Classical.choice and Quot.sound")
+    axioms.add_argument("--no-axioms", action="store_true")
+    axioms.add_argument("--allow-axiom", action="append", default=[], metavar="H", help="allow the axiom with this address")
+
+    statement = argparse.ArgumentParser(add_help=False)
+    statement.add_argument("selector", help="a display name, or address=H")
+    statement.add_argument("--module", help="the module of your project that states the theorem; building it runs its code")
+    statement.add_argument("--project", help="your Lean project (default: the current directory)")
+    statement.add_argument("--export", help="a Lean export that holds your statement, in place of a project")
+    statement.add_argument("--claim", help="a claim to use in place of the index: a file, or a Swarm reference")
+
+    ap = argparse.ArgumentParser(prog="quoderat", description="VLean claims by address, on Ethereum Swarm. It verifies nothing itself: "
+                                 "an acceptance is the vlean binary's, on this machine, in this run.")
+    ap.add_argument("--version", action="version", version=f"quoderat {__version__}")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("check", parents=[common, axioms, statement], help="resolve a claim, hand it to vlean, report what it said")
+    p.set_defaults(func=cmd_check)
+    p = sub.add_parser("claim", parents=[common, statement], help="write the claim for a declaration to a file, without verifying it")
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(func=cmd_claim)
+    p = sub.add_parser("pull", parents=[common], help="fetch a publication into the local cache, checked against its record")
+    p.add_argument("root", help="the publication's after root, as `quoderat index show` lists it")
+    p.add_argument("--from", dest="source", metavar="FILE_OR_URL", help="your own copy of the file, in place of the address the index names")
+    p.set_defaults(func=cmd_pull)
+    p = sub.add_parser("index", parents=[common], help="look at the index")
+    p.add_argument("what", choices=["show", "names", "root", "prove"])
+    p.add_argument("key", nargs="?")
+    p.set_defaults(func=cmd_index)
+    p = sub.add_parser("axioms", parents=[common], help="derive the standard axioms' addresses with vlean hash")
+    p.add_argument("--module")
+    p.add_argument("--project")
+    p.add_argument("--export")
+    p.set_defaults(func=cmd_axioms)
+
+    m = sub.add_parser("mirror", help="the writer's side: build an index in a directory, then push it").add_subparsers(dest="mirror", required=True)
+    named = argparse.ArgumentParser(add_help=False)
+    named.add_argument("--keys-file", help="verifying_keys.bin of the verifier, if it does not sit in its checkout")
+    named.add_argument("--commit", help="a VLean commit that carries those keys")
+    p = m.add_parser("pub", parents=[common, named], help="record a publication from a local copy; the file itself is listed, not stored")
+    p.add_argument("file")
+    p.add_argument("--url", help="where the publication can be had")
+    p.add_argument("--packed", help="the file as that address serves it, if it is packed")
+    p.add_argument("--origin", action="append", default=[], metavar="K=V", help="what it was built from, as its publisher says: lean=4.36.0")
+    p.set_defaults(func=cmd_mirror_pub)
+    p = m.add_parser("claims", parents=[common, axioms], help="make, check and record a padded claim for each named declaration")
+    p.add_argument("publication")
+    p.add_argument("name", nargs="*")
+    p.add_argument("--names-from", help="a file with one display name on each line")
+    p.add_argument("--base", action="append", default=[], help="a base the publication rests on")
+    p.set_defaults(func=cmd_mirror_claims)
+    p = m.add_parser("claim", parents=[common, axioms, named], help="record a claim that exists as a file, byte for byte")
+    p.add_argument("file")
+    p.add_argument("--name", help="its display name, a lookup hint")
+    p.add_argument("--probe", action="store_true", help="also make it the probe claim for these verifier keys")
+    p.set_defaults(func=cmd_mirror_claim)
+    p = m.add_parser("push", parents=[common], help="count what an index would put on Swarm; with --upload, put it there")
+    p.add_argument("--topic", default=TOPIC)
+    p.add_argument("--batch", default="auto")
+    p.add_argument("--batch-check", action="store_true", help="read the batch's buckets from the node and say whether the chunks fit")
+    p.add_argument("--upload", action="store_true", help="upload. This spends postage")
+    p.set_defaults(func=cmd_mirror_push)
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build().parse_args(argv)
+    try:
+        return args.func(args)
+    except Usage as e:
+        print(f"quoderat: {e}", file=sys.stderr)
+        return 2
+    except (IndexProblem, VleanUnavailable, WireError, mirror.MirrorProblem, pull.PullProblem, swarm.FetchError) as e:
+        print(f"quoderat: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
