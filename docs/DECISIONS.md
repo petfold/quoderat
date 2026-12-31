@@ -30,7 +30,7 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 ## D3 — Licence of this repository
 **Status:** closed (Peter, 2026-12-31)
 **Options.** (a) BSD-3-Clause, as recordstore, swarmfs, ontodag, factbond, hansa, swarmblk and dappdata; (b) Apache-2.0, as VLean will be if vlean#99 merges, and as Leap, Lean and Mathlib are; (c) something else.
-**Decision.** (a). `LICENSE` is in the repository from its first public commit.
+**Decision.** (a). `LICENSE` was added before the repository was made public.
 **Note.** BSD-3-Clause code can be used in an Apache-2.0 project. If a reader is ever written for upstream to take (D5), license that piece as they license theirs.
 
 ## D4 — VLean has no licence
