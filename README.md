@@ -4,7 +4,39 @@ Machine-checked proofs, retrievable by what they prove.
 
 quoderat stores [VLean](https://github.com/zksecurity/vlean) publications and claims on [Ethereum Swarm](https://www.ethswarm.org/) and resolves a Lean declaration's address to a claim that you verify on your own machine with the `vlean` verifier. It is transport and index. It checks nothing itself, and nothing it returns has to be trusted.
 
-**Status: Phase 0, begun on 2026-12-31.** There is no quoderat yet, only planning documents and throwaway spikes. What has been run so far, on one laptop: VLean's verifier, built from its source at `47a8e7a`, accepted VLean's published claim for the declaration `riemannHypothesis` of its example project, from the empty tree and under the three standard axioms; it rejected 28 altered copies of that claim; and `vlean comparator` accepted the claim against the example's Lean statement ([spikes/s1/RESULTS.md](spikes/s1/RESULTS.md)). `vlean open` made claims from VLean's published Mathlib publication, 14 seconds for one declaration, and the same verifier accepted them ([spikes/s2/RESULTS.md](spikes/s2/RESULTS.md)). Claims assembled without `vlean open`, by copying, by padding and by composing from the digests `vlean inspect` prints, were accepted too ([spikes/s6/RESULTS.md](spikes/s6/RESULTS.md)). A throwaway resolver found claims through an index on local disk and had the verifier check them ([spikes/s5/RESULTS.md](spikes/s5/RESULTS.md)). One of VLean's files is on Swarm: that published claim, at `bzz://5d8022cb0c46889e1ae13c94d56bbfa42eda29782379c252a8005f7533545371`, with VLean's licence and notice beside it. Fetched back through a public gateway, it was accepted by the same verifier, by address and against the example's Lean statement. Everything else stored on Swarm so far is stand-in bytes, to measure the round trip and the index ([spikes/s3/RESULTS.md](spikes/s3/RESULTS.md), [spikes/s4/RESULTS.md](spikes/s4/RESULTS.md)). The whole of Phase 0 is summed up in [docs/results/phase0-2026-12-31.md](docs/results/phase0-2026-12-31.md). Start with [docs/DESIGN.md](docs/DESIGN.md) and [docs/CONTEXT.md](docs/CONTEXT.md). Working with Claude Code? Read [CLAUDE.md](CLAUDE.md) first.
+**Status: Phase 1, begun on 2026-12-31. The tool exists and is tested. Its public index does not exist yet.** What has been run, on one laptop: the `vlean` verifier, built from VLean's source at `47a8e7a`, accepted a claim for each of 307 declarations, from the empty tree and under Lean's three standard axioms or fewer. They are VLean's published claim for `riemannHypothesis` and a claim for each declaration that Mathlib's lists of well-known theorems name and VLean's published Mathlib proof holds. quoderat made the claims with `vlean open`, recorded them in an index on local disk, found each by its address and handed it to the verifier. For one, the fundamental theorem of algebra, the address was computed from a statement written for the test, and `vlean comparator` accepted the claim against that statement. Controls for an index that lies, a conditional claim and substituted bytes all ended without an acceptance ([docs/results/phase1-2026-12-31.md](docs/results/phase1-2026-12-31.md)).
+
+One file of VLean's is on Swarm: its published claim, at `bzz://5d8022cb0c46889e1ae13c94d56bbfa42eda29782379c252a8005f7533545371`, with VLean's licence and notice beside it. The other 306 claims and the index stay on that laptop until VLean's authors have said whether their files may be mirrored ([zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101)).
+
+An acceptance here is the `vlean` binary's, for one address, on that machine in that run. It is not a statement that a theorem is true ([docs/DESIGN.md](docs/DESIGN.md) §2). Phase 0, the experiments that came first, is summed up in [docs/results/phase0-2026-12-31.md](docs/results/phase0-2026-12-31.md). Start with [docs/DESIGN.md](docs/DESIGN.md) and [docs/CONTEXT.md](docs/CONTEXT.md). The read path is written down as a protocol in [docs/PROTOCOL.md](docs/PROTOCOL.md). Working with Claude Code? Read [CLAUDE.md](CLAUDE.md) first.
+
+## Try it
+
+You need Python 3.11 or later and a `vlean` binary built from [VLean's source](https://github.com/zksecurity/vlean) at `47a8e7a` or another commit with the same verifier keys. quoderat is not on PyPI yet.
+
+```sh
+pip install git+https://github.com/petfold/quoderat
+export QUODERAT_VLEAN=/path/to/vlean/target/release/vlean
+
+quoderat check address=3ce705e034b7e6c30f5148f80d350c7f2eecde4e1f9bc0570b772d183fb3891d \
+    --standard-axioms \
+    --claim bzz://5d8022cb0c46889e1ae13c94d56bbfa42eda29782379c252a8005f7533545371 \
+    --bee https://api.gateway.ethswarm.org
+```
+
+That fetches the one claim that is on Swarm through a public gateway, 446,898 bytes, and hands it to your verifier. On the laptop above it printed this in 2.2 s:
+
+```
+accepted     3ce705e034b7e6c30f5148f80d350c7f2eecde4e1f9bc0570b772d183fb3891d
+statement    none: address given by you
+axioms       Classical.choice 060a036f…46c33bbc, Quot.sound 194c418f…2f7427c8, propext 76f1e97f…0b1e9bc4   (allowed: the standard three)
+root         51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020, from the empty tree 4eb417df…2382ad07
+verifier     vlean 47a8e7ae, keys 06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476
+claim        bzz://5d8022cb…33545371   446,898 bytes   sha256 8313b829…106debb2   (fetched from https://api.gateway.ethswarm.org by the reference you gave)
+fetched      1 request, 446,898 bytes
+```
+
+Some digests are shortened here to fit the page; the command prints each in full. The second line matters as much as the first. The address was typed in, so nothing in this run ties it to a statement. In VLean's example project that address belongs to a theorem named `riemannHypothesis` whose statement is Mathlib's `RiemannHypothesis`, and the claim rests on a proof that VLean's authors published. To tie an address to a statement of your own, give the statement: `--module Challenge --project .` has `vlean` compute the address from your Lean project and compare the claim with it.
 
 ## What it is for
 
@@ -14,16 +46,18 @@ quoderat puts those files where they can be found by root, and keeps an index fr
 
 ```sh
 # a quick look: the address comes from the index, and the report says so
-quoderat check irrational_sqrt_two --standard-axioms
+quoderat check Complex.exists_root --standard-axioms
 
 # the real check: the address is computed from your own statement
-quoderat check irrational_sqrt_two --module Challenge --project . --standard-axioms
+quoderat check Complex.exists_root --module Challenge --project . --standard-axioms
 
 # for a Lean project that names a claim file in place of a proof
-quoderat claim irrational_sqrt_two -o sqrt2.vclaim
+quoderat claim Complex.exists_root -o exists_root.vclaim
 ```
 
-Each fetches a claim of under 600 KB from Swarm. The first two run `vlean` on it and print what the verifier accepted: which address, under which axioms, from which root, with which verifier. Only the second ties that address to a statement you wrote.
+`Complex.exists_root` is Mathlib's name for the fundamental theorem of algebra, and [examples/exists-root](examples/exists-root) is the project with the statement. Each command fetches a claim of under 600 KB. The first two run `vlean` on it and print what the verifier accepted: which address, under which axioms, from which root, with which verifier. Only the second ties that address to a statement you wrote. All three work today against an index on local disk, and will work for everyone once the index is public.
+
+For a declaration that has no stored claim, `quoderat pull ROOT` fetches the whole publication once, checked against the index's record of it, and the claim is then made on your machine with `vlean open`. For Mathlib that is a download of 142 MB and a quarter of a minute for each declaration.
 
 ## What it does not do
 
@@ -46,7 +80,7 @@ It is not a registry of results. [Palomar](https://palomar-registry.org/) and [Q
 - **It is permissionless.** Anyone can run a node and anyone can publish. No single party can alter a file or take it down, and anyone can extend the storage of a file they depend on, not only its uploader.
 - **It is redundant.** Every chunk is replicated across the nodes nearest its address, and a file can be uploaded with erasure coding on top. quoderat stores its files without that coding, so that a reference depends on the bytes alone and anyone who holds a file can put it back under the same reference ([D7](docs/DECISIONS.md)). A coded copy is for a file that could not be made again.
 - **A reference is the Merkle root of a file's chunks.** The bytes cannot be swapped under it, and any byte range can be fetched and checked without the rest. The design relies on that to open one theorem without downloading a library.
-- **Identical chunks are stored once.** Every claim opened from one publication carries the same proof, 99.6% of the file, so claims should share nearly all their storage. Not yet measured: spikes S3 and S6 do that.
+- **Identical chunks are stored once.** Every claim opened from one publication carries the same proof, 99.6% of the file, so claims share nearly all their storage. Measured with stand-in bytes on the network (S3) and counted for the real claims offline: one claim from Mathlib's proof is 145 chunks, and 306 of them are 1,060.
 
 Where each of these was read is in [docs/REFERENCES.md](docs/REFERENCES.md), under "Swarm side".
 

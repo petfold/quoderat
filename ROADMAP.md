@@ -44,16 +44,18 @@ If the gate fails, stop here. The documents and the spike results stay as the re
 
 The smallest useful tool, on the pieces Phase 0 proved.
 
-- [ ] Package `quoderat` (Python ≥ 3.11), CI running `pytest`
-- [ ] `docs/PROTOCOL.md`: what a reader fetches and checks, with no reference to our code (D17)
-- [ ] `wire.py`: reader and writer for the line format, tested on hand-written files
-- [ ] `vlean.py`: subprocess wrapper, JSON results, timeouts, the keys of the local binary
-- [ ] `swarm.py`: upload at redundancy level 0 as bare blobs (D7), fetch with length and SHA-256 checks, the local cache
-- [ ] `index.py`: the catalogue and the tables S4 settled (D8), read by owner and topic, written by a signer
-- [ ] `quoderat mirror`, `pull`, `claim`, `check`, `index`
-- [ ] The unconditional-acceptance report of DESIGN §6, its tests for conditional and trusted-premise results, and the report for a miss
-- [ ] A public mirror, once D4 allows it and Peter approves the postage (D10): both published examples, and the first set of claims (D16)
-- [ ] README demo, recorded with real output, on a theorem that upstream does not ship as a claim
+- [x] Package `quoderat` (Python ≥ 3.11), CI running `pytest`: 168 tests with hand-written files and a stand-in verifier, and 12 more that use the real `vlean` and the one claim on Swarm
+- [x] `docs/PROTOCOL.md`: what a reader fetches and checks, with no reference to our code (D17)
+- [x] `wire.py`: reader and writer for the line format, tested on hand-written files
+- [x] `vlean.py`: subprocess wrapper, JSON results, timeouts, the keys of the local binary
+- [x] `swarm.py`: upload at redundancy level 0 as bare blobs (D7), fetch with length and SHA-256 checks, the local cache
+- [x] `index.py`: the head in recordstore and the tables beside it (D8), read by owner and topic or from a directory. For the first set the tables are `claims` and `claim_names`; `addresses` and `names` wait for Phase 2, when the unpacked publication they point into is stored (DESIGN §5)
+- [x] `quoderat check`, `claim`, `pull`, `index`, `axioms` and `mirror`. `mirror push` counts what an upload would take and has not uploaded anything: the upload is the next item
+- [x] The unconditional-acceptance report of DESIGN §6, its tests for conditional and trusted-premise results, and the report for a miss
+- [ ] A public mirror, once D4 allows it and Peter approves the postage (D10): both published examples, and the first set of claims (D16). Built and checked on local disk on 2026-12-31: 307 claims and 4 tables in 1,189 chunks, about 1,223 stamps with the head and the feed, which fit a batch of depth 17 and fit Peter's batch as it stood that night ([results](docs/results/phase1-2026-12-31.md))
+- [ ] README demo, recorded with real output, on a theorem that upstream does not ship as a claim. Recorded against the local first set, for the fundamental theorem of algebra; to be recorded again against the public mirror
+
+**What is left before the gate.** The public mirror, which waits for the rest of D4 and for Peter's word on the upload. Then the gate's own run on a clean machine, against that mirror.
 
 **Gate.** On a clean machine with `vlean`, Lean and a Bee node or gateway, `pip install quoderat` then `quoderat check NAME --module Challenge --project . --standard-axioms`, for one of the theorems in the first set, prints an unconditional acceptance, with the address computed from the statement, having fetched less than a megabyte, in a time Peter accepts. `quoderat claim NAME -o x.vclaim` writes a file that stock `vlean verify` accepts. Every control in THREATS.md T1–T3 fails closed.
 
