@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+
+# Local state and secrets
+.env
+*.key
+
+# VLean artefacts: never commit these (D4)
+*.vlean
+*.vlean.gz
+*.vlean.tar.gz
+*.vclaim
+*.vlist
+*.ndjson
+*.work/
+
+# Spike scratch; keep RESULTS.md and code only
+spikes/*/data/
+spikes/*/cache/
