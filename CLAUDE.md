@@ -30,7 +30,8 @@ Done:
 
 Waiting on the owner (Peter):
 
-- the rest of D4, and then his word on uploading the first set (D10). Before recommending either, read again what was published in his name: [docs/outreach/vlean-issue.md](docs/outreach/vlean-issue.md) and the issue itself;
+- whether a small index for the one public claim goes out first: the published claim, the two publications' records and the verifier's record, about 36 new stamps, built on local disk and rehearsed (D10, [results](docs/results/phase1-2026-12-31.md) §8). It needs a key for the feed, which does not exist yet;
+- the rest of D4, and then his word on uploading the first set (D10). Before recommending either, read again what was published in his name: [docs/outreach/vlean-issue.md](docs/outreach/vlean-issue.md) and the issue itself. Our comment there says: "The two publications, and everything made from them, are only on my disk and stay there until you answer question 1.";
 - claiming `quoderat` on PyPI (free on PyPI, crates.io and npm on 2026-12-31).
 
 This is a side project. Prefer the smallest thing that does the job. Phase 1's list and its gate are in [ROADMAP.md](ROADMAP.md). Do not start Phase 2 before the Phase 1 gate.
@@ -71,7 +72,7 @@ Sibling checkouts are expected beside this one: `../swarmfs`, `../recordstore`, 
 | `QUODERAT_BATCH` | postage batch for uploads; default `auto` (swarmfs picks the usable batch with the longest life) |
 | `QUODERAT_INDEX` | owner address and topic of the index feed to follow |
 | `QUODERAT_SIGNER` | private key of the index feed, writers only; never logged |
-| `QUODERAT_HOME` | local cache; default `~/.local/share/quoderat` |
+| `QUODERAT_HOME` | local cache; default `~/.local/share/quoderat`. Fetched claims and tables, pulled publications under `publications/`, and the last root of each feed followed |
 
 Unit tests need no network and no `vlean` binary. Integration tests need `QUODERAT_VLEAN` and a running Bee, and skip cleanly without them.
 
