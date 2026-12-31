@@ -33,6 +33,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 **Defence.** Every record names its keys (D6). The resolver compares them with the local binary before verifying and says `no result: verifier keys do not match` instead of `rejected`. A probe claim recorded with each set of keys tells a binary that has them from one that has not.
 **Residual.** The binary does not say which keys it has: `vlean --version` prints `vlean 0.0.0`. Until upstream prints the pins, the name of a build rests on the commit the user states and on the probe.
 **Observed (S1, 2026-12-31).** A binary built from before the last change of keys rejected the published claim with the same exit code and the same output as a damaged claim; only the reason on stderr differed. So the probe is also what sorts a rejection from a mismatch of keys (D6).
+**Observed (Phase 1, 2026-12-31).** The probe is built. With a stand-in verifier that rejects everything, the probe included, the report is `no result: verifier keys do not match`. With the real verifier and a claim damaged in its proof, the probe is accepted and the report is `rejected`. Where the binary's keys are known from its checkout and differ from the record's, the verifier is not run at all. Not observed: the real verifier of other keys against the package, since only one build is on this machine.
 
 ## T5 — A soundness bug in VLean
 **How.** The circuits, the proof system or the encoders accept something they should not. VLean is early research code and says to expect bugs. Its soundness argument excludes wire parsing and the correspondence between its Rust and Lean encoders, and covers one proof tree from the empty root under the three standard axioms. Its authors track open gaps in public (VLEAN §8).
@@ -69,6 +70,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 **Effect.** The same as T1 and T3: wrong hints, wasted fetches.
 **Defence.** The index was never trusted. Readers can pin an index root they have used before.
 **Residual.** Denial of service until the owner publishes under a new key.
+**As built (Phase 1).** The key is read from the environment and from nowhere else, and it is in no message the push prints, including the error when signing fails. A push checks the key's shape before it sends anything. A reader checks the signature of every feed update it uses, through recordstore, and keeps the root it last resolved for a day.
 
 ## T11 — Licence
 **How.** VLean's files are mirrored publicly, or its code copied here, without permission.
@@ -77,6 +79,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 ## T12 — References that cannot be reproduced
 **How.** A file is uploaded at a redundancy level other than 0, or as a manifest instead of a bare blob. Its reference then cannot be recomputed from the bytes, and two honest mirrors of one file disagree.
 **Defence.** D7. The upload path names the level explicitly, uses `put_blob`, and checks the returned reference against `swarmfs.content_address`.
+**Observed (Phase 1, 2026-12-31).** Against a stand-in node that records what it is sent: every file of an index went up as a bare blob with level 0 named, and the head's blobs as recordstore sends them, level 1 for a blob of one chunk, whose reference is the chunk's own all the same. A node made to name another reference for one file stopped the push at that file, and the feed was not moved. Not yet observed against Bee with the package; S3 observed it with the same swarmfs call.
 
 ## T13 — Oversized or endless downloads
 **How.** An index record names a huge object, or a gateway streams without end.
