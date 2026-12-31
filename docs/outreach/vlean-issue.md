@@ -1,6 +1,6 @@
 # Issue for zksecurity/vlean
 
-Status: **filed on 2026-12-31 as [zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101)**. No answer yet. The text below is the issue as it stands: it was edited within the hour, before any reply, to say more about Swarm (the section "Why Swarm" and two phrases in "What it is"). GitHub keeps the first text in the issue's edit history.
+Status: **filed on 2026-12-31 as [zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101)**. No answer yet. A comment followed that evening, at 21:19 UTC, and is at the end of this page. The text below is the issue as it stands: it was edited within the hour, before any reply, to say more about Swarm (the section "Why Swarm" and two phrases in "What it is"). GitHub keeps the first text in the issue's edit history.
 
 Checked on the day, before filing:
 
@@ -71,3 +71,38 @@ What changed from the first draft, and why:
 One issue in `zksecurity/vlean` is enough. The distribution question belongs as much to `zksecurity/leap`, and the links to its notes make that visible. A comment on #99 itself would be noise.
 
 Their own pull requests are reviewed and answered within hours, often through an agent account, so a reply may come quickly and will probably be precise.
+
+## The comment of 2026-12-31, 21:19 UTC
+
+Posted on the issue as [its first comment](https://github.com/zksecurity/vlean/issues/101#issuecomment-8265683342), with Peter's word on the text (D13). Why: the issue said that nothing would be mirrored until the licence question was clear, that nothing was built and that shared storage was unmeasured, and by that evening none of the three held. The published claim had gone onto Swarm on our reading of the merged licence, without their answer (D4). They were to hear that from us.
+
+One figure in the issue is still loose and the comment does not correct it: "about 450 KB" for a Mathlib theorem is the published claim's size. A padded claim of the Mathlib publication is 578 KB.
+
+---
+
+An update, because three sentences above are no longer true.
+
+**One of your files is on Swarm.** I wrote that I would not mirror the examples until the licence question was clear. After #99 merged I took it as clear for a file of the repository, since `NOTICE` names no exception, and uploaded one file, the published claim, with `LICENSE` and `NOTICE` beside it. That was ahead of your answer, so I am telling you rather than leaving you to find it. Swarm has no delete: the copy stays retrievable while the storage paid for it lasts. The two publications, and everything made from them, are only on my disk and stay there until you answer question 1.
+
+It can be checked in a few seconds:
+
+```sh
+curl -s -o rh.vclaim https://api.gateway.ethswarm.org/bytes/5d8022cb0c46889e1ae13c94d56bbfa42eda29782379c252a8005f7533545371
+sha256sum rh.vclaim   # 8313b829…debb2, the file in examples/riemann-hypothesis
+vlean verify rh.vclaim --address 3ce705e034b7e6c30f5148f80d350c7f2eecde4e1f9bc0570b772d183fb3891d --json \
+  --allow-axiom 060a036f61da9c9d1e07c555315561cf5d99b2a846b8d9f2670066a346c33bbc \
+  --allow-axiom 194c418f2ddc888028cf4061091a7188025ab09736d184bb490a0b512f7427c8 \
+  --allow-axiom 76f1e97f01a1cc483784e2a96c6400c27505e1087211bd60446b46330b1e9bc4
+```
+
+The reference in that URL is the Swarm hash of the file's bytes, so anyone holding the file can compute it without a node.
+
+**It is no longer only a design.** With stock `vlean` at `47a8e7a` and throwaway scripts ([results](https://github.com/petfold/quoderat/blob/main/docs/results/phase0-2026-12-31.md)):
+
+- Fetching that claim through a public gateway and verifying it takes 1.6 s. `vlean comparator` accepts it against the example's `Challenge.lean`.
+- A claim padded with spaces inside its opening line, so that the proof starts on a 4 KB boundary, is accepted. Each further claim of the Mathlib publication then adds three chunks, 12 KB, of storage. That is the measurement I owed above.
+- An opening composed from a leaf's line and the digests `vlean inspect --json` prints is byte for byte what `vlean open` writes, for 10,000 leaves compared. So a claim for any of the 739,452 declarations can be put together from a few kilobytes of range reads and the proof line, without the 142 MB file.
+- Finding a declaration by address or by name is one range read of 32 to 38 KB.
+- On my own disk I built claims for the 306 declarations that Mathlib's `docs/100.yaml` and `docs/1000.yaml` name and that the publication holds as theorems or definitions. `vlean verify` accepts every one from the empty tree.
+
+Nothing here needs an answer beyond question 1, whenever you get to it.
