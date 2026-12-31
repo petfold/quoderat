@@ -23,7 +23,7 @@ quoderat check irrational_sqrt_two --module Challenge --project . --standard-axi
 quoderat claim irrational_sqrt_two -o sqrt2.vclaim
 ```
 
-Each fetches a claim of about 450 KB from Swarm. The first two run `vlean` on it and print what the verifier accepted: which address, under which axioms, from which root, with which verifier. Only the second ties that address to a statement you wrote.
+Each fetches a claim of under 600 KB from Swarm. The first two run `vlean` on it and print what the verifier accepted: which address, under which axioms, from which root, with which verifier. Only the second ties that address to a statement you wrote.
 
 ## What it does not do
 
