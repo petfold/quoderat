@@ -184,6 +184,17 @@ Each of the 89 was composed from its leaf's line and the tree file as in step 3,
 
 So the first set as built is 88 claims in 514 chunks. The estimate from master's file had been 109 claims in 577.
 
+**Mathlib's longer list**, `docs/1000.yaml` at the same revision, which tracks the 1000+ theorems project by Wikidata id and calls itself work in progress. The same command with that file, and then with both (`… 100.yaml … --with …/1000.yaml`):
+
+| List | Entries | Entries naming a declaration | Declarations | Leaves | In the archive | Accepted | Refused, inductive types | Entries with an accepted claim | Chunks, with the published claim |
+|---|---|---|---|---|---|---|---|---|---|
+| `100.yaml` | 100 | 78 | 105 | 89 | 16 | 87 | 2 | 64 | 514 |
+| `1000.yaml` | 1,179 | 217 | 270 | 263 | 7 | 262 | 1 | 210 | 1,039 |
+| both, each declaration once | | | 324 | 308 | 16 | **306** | 2 | | **1,171** |
+
+- The 306 are 279 theorems and 27 definitions, verified in 10.3 s. Every one was accepted from the empty tree to Mathlib's root.
+- **Both lists together still fit a batch of depth 17**, by `swarmfs.stamps.depth_for_addresses` on the 1,171 chunk addresses: no bucket gets a third chunk. That is exact for these chunks and leaves little room. The index's chunks are not among them, and by the rule of thumb for chunks not yet known a batch of depth 17 is good for 638. The check has to be run again on everything before an upload.
+
 The claims are under `~/.local/share/quoderat/spikes/s6/firstset/`. Nothing left this machine (D4).
 
 ## What S6 settles
@@ -193,7 +204,7 @@ The claims are under `~/.local/share/quoderat/spikes/s6/firstset/`. Nothing left
 | For | What S6 gives |
 |---|---|
 | D9, opening without the library | (a) works as designed, at three chunks a claim for Mathlib's publication. (c) works from stock output and covers every declaration in 49 MB. (b) is not needed: it is 28 times the size of (c) for the same reach. (d) stays the better end if upstream documents its index. **Recommended: (a) for the first set in Phase 1, built by composing; (c) for all of Mathlib in Phase 2.** Peter closed it so that evening. |
-| D16, the first set | Built and verified on local disk (step 7): 87 of the 105 declarations that `docs/100.yaml` names at Mathlib `v4.36.0` give a claim the verifier accepts, for 64 of the hundred theorems. 16 are in Mathlib's archive, which the publication does not cover, and 2 are inductive types. With the published claim: 88 claims, 514 chunks. |
+| D16, the first set | Built and verified on local disk (step 7): 87 of the 105 declarations that `docs/100.yaml` names at Mathlib `v4.36.0` give a claim the verifier accepts, for 64 of the hundred theorems. 16 are in Mathlib's archive, which the publication does not cover, and 2 are inductive types. With the published claim: 88 claims, 514 chunks. With Mathlib's longer list as well: 307 claims, 1,171 chunks, which still fit the smallest batch by their addresses. |
 | D8, what is stored | (c) reads the leaf's line by offset, so it wants the leaf lines readable by range: the unpacked publication or a table of them. |
 | DESIGN §7, the writer side | `quoderat mirror` can make every claim of a publication without calling `vlean open`: one `vlean inspect`, then lookups. `vlean verify` still checks each claim before it is recorded. |
 | The hard rule on hashing | Kept. No digest is computed outside `vlean`. The tree file is a rearrangement of what `vlean inspect` printed, and a wrong digest in it yields a claim the verifier rejects. |

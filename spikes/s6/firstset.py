@@ -9,12 +9,13 @@ the chunks the set would take on Swarm, offline.
 Nothing is uploaded and no digest is computed here. The claims are written
 under $QUODERAT_HOME/spikes/s6/firstset, outside the repository (D4).
 
-    .venv/bin/python spikes/s6/firstset.py YAML PUB LISTING TREE [--also CLAIM]...
+    .venv/bin/python spikes/s6/firstset.py YAML PUB LISTING TREE [--with YAML]... [--also CLAIM]...
 
-YAML     docs/100.yaml of the Mathlib revision the publication was built from
+YAML     docs/100.yaml, or docs/1000.yaml, of the Mathlib revision the publication was built from
 PUB      the unpacked publication
 LISTING  S2's listing of its leaves, with LISTING.sets.json beside it
 TREE     S6's tree file
+--with   a second list whose declarations join the first's
 --also   a claim stored beside the set, counted in the chunks (the published one)
 """
 
@@ -33,16 +34,16 @@ KINDS = {48: "axiom", 49: "definition", 50: "theorem", 54: "inductive member", 5
 
 
 def read_yaml(path: str) -> dict:
-    """{number: [declaration, ...]} from the file read as text. No YAML loader:
+    """{entry: [declaration, ...]}, in the file's order, from the file read as text. No YAML loader:
     the fields wanted are `decl: NAME` and a `decls:` list of `- NAME` lines."""
     entries, cur, in_decls = {}, None, False
     for raw in open(path, encoding="utf-8"):
         line = raw.rstrip("\n")
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        m = re.match(r"^(\d+):\s*$", line)
+        m = re.match(r"^(Q?\d+):\s*$", line)          # 100.yaml numbers its entries, 1000.yaml uses Wikidata ids
         if m:
-            cur = entries.setdefault(int(m.group(1)), [])
+            cur = entries.setdefault(m.group(1), [])
             in_decls = False
         elif cur is None:
             continue
@@ -65,11 +66,15 @@ def main() -> None:
     ap.add_argument("listing")
     ap.add_argument("tree")
     ap.add_argument("--also", action="append", default=[])
+    ap.add_argument("--with", dest="more", action="append", default=[], help="a second list, joined to the first")
     args = ap.parse_args()
 
     entries = read_yaml(args.yaml)
+    for extra in args.more:
+        for key, decls in read_yaml(extra).items():
+            entries[f"{pathlib.Path(extra).name}:{key}"] = decls
     wanted = collections.OrderedDict()
-    for num, decls in sorted(entries.items()):
+    for num, decls in entries.items():
         for d in decls:
             wanted.setdefault(d, []).append(num)
 
@@ -133,10 +138,10 @@ def main() -> None:
     accepted_names = {n for n, _, _, _ in good}
     whole = [num for num in named if all(d in accepted_names for d in entries[num])]
     part = [num for num in named if any(d in accepted_names for d in entries[num])]
-    print(f"\nof the hundred: {len(part)} have at least one accepted claim, {len(whole)} have one for every declaration named")
+    print(f"\nentries with at least one accepted claim: {len(part)}; with one for every declaration named: {len(whole)}")
     print("declarations named in the file and not in the publication:")
     for name, nums in missing:
-        print(f"    {nums[0]:>3}  {name}")
+        print(f"    {nums[0]:>8}  {name}")
 
     try:
         import swarmfs
