@@ -78,6 +78,8 @@ What this means for us: leaves can be listed by reading a publication line by li
 
 **A claim assembled outside `vlean open` is accepted** *(S6, at `47a8e7a`)*. One opening copied out of a claim of many, with its set written again as set 0, gives the file `vlean open` writes for that address alone. An opening written from the leaf's line and the digests `vlean inspect` prints is that same line, byte for byte, for 10,000 sampled leaves. Spaces and tabs are accepted anywhere inside a record's line and around it. A line of whitespace alone is rejected as an invalid record.
 
+**Addresses do not use every value** *(S4)*. In all 739,452 leaves of Mathlib's publication, every group of four bytes of an address and of an info digest is below `0x78000001`. So the first byte never exceeds `0x77`. Anything that guesses a position from an address must scale by that, and should measure it from the data and not assume it.
+
 ## 5. The command line
 
 From DESIGN §10.10 ("Command line"). All commands accept `--json`.
@@ -182,10 +184,9 @@ All of this is from open pull requests and branch notes read on 2026-12-31. Trea
 - **The author's picture of a claim** is a proof with an opening that a server may hand to a light client for cheap verification (vlean#92, his comment of 2026-12-30).
 - **Lean versions.** Leap is already on Lean 4.37. Moving VLean there changes seven pinned addresses and one 64-byte commitment in the keys, and needs a new Mathlib proof, about 42 minutes on one rented GPU. Lean 4.38 changes kernel rules and the export format, which is more work. Their recommendation is a list of accepted keys in one verifier, and one library per Lean version (leap-notes, `lean-versions.md`).
 - **The branch `leap-succinct`** of VLean carries vlean#92, #93 and #94 together.
+- **Later the same day** (read at 14:55 UTC). `main` is `8fa085a3`: three test files changed since `47a8e7a`, nothing in the verifier or its keys. vlean#102, opened at 14:30 UTC, removes the vendored Lean kernel and proves on the stock OpenVM CPU engine. Its notes say the four verification keys come out byte for byte the same, and that the CPU verifier still accepts the published example. If it merges as described, claims and keys are untouched.
 
 What follows for quoderat: the gap it fills is one upstream names; a lookup by address becomes a build-time need once claims are dependencies; formats, keys and addresses will all change within weeks, so records must name their versions and VLean's bytes must stay opaque to us; and an address means little without the toolchain and library revision it came from.
-
-**Addresses do not use every value** *(S4)*. In all 739,452 leaves of Mathlib's publication, every group of four bytes of an address and of an info digest is below `0x78000001`. So the first byte never exceeds `0x77`. Anything that guesses a position from an address must scale by that, and should measure it from the data and not assume it.
 
 ## 11. Not yet known
 

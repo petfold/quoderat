@@ -1,6 +1,6 @@
 # quoderat: design
 
-Status: design draft, revised 2026-12-31 after a second reading of VLean, of its open pull requests and of Leap's. Nothing implemented. Phase 0's spikes have since measured much of it with VLean's tools and on Swarm, and the text says where (S1, S2, S6, S3, S4). Open choices are in [DECISIONS.md](DECISIONS.md), and the experiments that close them in [SPIKES.md](SPIKES.md). The VLean facts used here are in [VLEAN.md](VLEAN.md). Where the project sits among other work is in [CONTEXT.md](CONTEXT.md).
+Status: design draft, revised 2026-12-31 after a second reading of VLean, of its open pull requests and of Leap's. Nothing implemented. Phase 0's spikes have since measured much of it with VLean's tools and on Swarm, and the text says where (S1, S2, S6, S3, S4, S5). Open choices are in [DECISIONS.md](DECISIONS.md), and the experiments that close them in [SPIKES.md](SPIKES.md). The VLean facts used here are in [VLEAN.md](VLEAN.md). Where the project sits among other work is in [CONTEXT.md](CONTEXT.md).
 
 ## 1. Purpose and non-goals
 
@@ -153,7 +153,7 @@ claim        bzz://<ref>   446,898 bytes   sha256 8313b829…
 Rules for it:
 
 - The first word is `accepted` only for an unconditional acceptance as VLEAN §6 defines it.
-- The `statement` line carries the provenance. For `given` it reads `none: address given by you`. For `index` it reads `none: address taken from the index by name, not checked against a statement`.
+- The `statement` line carries the provenance. For `given` it reads `none: address given by you`. For `index` it reads `none: the index gave this address for the name N; not checked against a statement`, and the first line then shows the address without the name. S5 saw why: with a poisoned index the first line read `accepted`, another declaration's address, and the name the user had typed.
 - A rejection prints `rejected` and the verifier's reason from stderr. Neither a rejection nor anything below is ever shown as a failure of the theorem.
 - `no result` covers everything else, with the cause: no claim found, a fetch that failed, a hash mismatch, a timeout, a missing binary, verifier keys that do not match the claim's, or a claim that does not start from the empty tree.
 - An inductive type, a constructor or a recursor is confirmed only with the user's Lean export (`vlean verify --export`). Asked by address alone, the verifier refuses with exit code 1. The report then says `no result: this kind of declaration needs your export`, never `rejected`. These kinds are 3.3% of Mathlib's leaves (S2).
@@ -269,6 +269,6 @@ A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom
 | Is a claim we assemble accepted: copied, padded, and composed from tree digests? | S6, 2026-12-31: yes to all three; composed claims are byte for byte `vlean open`'s | D9 |
 | Do the files survive a Swarm round trip with a predictable reference, are shared chunks charged once, and at what price? | S3, 2026-12-31, with stand-in bytes on mainnet: yes, yes, and 13.5 to 108 xBZZ a year by what is stored | D7, D10 |
 | Can two sorted files serve cold lookups in one or two range reads? | S4, 2026-12-31: yes, in one read of 32 to 38 KB; the catalogue is the slow part | D8 |
-| How long from a name to an accepted claim? | S5 | Phase 0 gate |
+| How long from a name to an accepted claim? | S5, 2026-12-31, from a local store: 0.1 s for a stored claim, 0.4 s for one composed, 104 s with a statement, which is Lean's time; under 2 s and 2 to 6 s estimated on Swarm | Phase 0 gate |
 | May VLean's files be mirrored publicly? | the licence merged on 2026-12-31; the example files are asked about in vlean#101 | D4 |
 | What will upstream ship for distribution, and would it take a resolver? | the VLean issue | D13, D5 |

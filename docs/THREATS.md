@@ -11,6 +11,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 **Effect if undefended.** The user sees "accepted" for a theorem they did not ask about.
 **Defence.** The address has a provenance (DESIGN §6). With a statement, `vlean comparator` derives the address from the user's own project and the claim must open that address. With provenance `index`, the report's `statement` line says that nothing ties the address to a statement.
 **What does not help.** Claims of format version 2 (vlean#93) carry the exact name, checked against the address. That stops a mislabelled leaf. It does not stop a same-named theorem with another statement.
+**Observed (S5, 2026-12-31).** With an index that gave another declaration for the name, and a statement given, `vlean comparator` rejected the claim. With the name alone, the verifier accepted the other declaration's claim, as it must. The report's first line then read `accepted`, that declaration's address, and the name the user had typed. The first line no longer carries a name that comes from the index alone (DESIGN §6).
 **Residual.** A user who looks things up by name and ignores the `statement` line can be misled. The README demo must show the `computed` path, not the name-only path.
 
 ## T2 — A conditional claim passed off as a proof
