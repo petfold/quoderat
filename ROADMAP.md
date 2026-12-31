@@ -23,15 +23,15 @@ Spikes, in the order they run:
 - [x] S6 — path-only opening: is a claim we assemble accepted, when copied, when padded and when composed from tree digests? ([results](spikes/s6/RESULTS.md), 2026-12-31: passed, yes to all three)
 - [x] S3 — Swarm round trip of a publication and a claim: identical bytes, reference predictable offline, shared chunks charged once, time, postage ([results](spikes/s3/RESULTS.md), 2026-12-31: passed, with stand-in bytes on mainnet; a file of a publication's size was not uploaded)
 - [x] S4 — the index: two sorted tables and a small catalogue, cold lookups from Swarm, against the first draft's form ([results](spikes/s4/RESULTS.md), 2026-12-31: one read a lookup; claims should leave the catalogue; the bound on latency is Peter's to set)
-- [x] S5 — end to end: from a name or a statement to an accepted claim on a machine with only `vlean` and a Bee node ([results](spikes/s5/RESULTS.md), 2026-12-31: every path accepted and every control failed closed, from a store on local disk; the fetch from Swarm waits for D4)
+- [x] S5 — end to end: from a name or a statement to an accepted claim on a machine with only `vlean` and a Bee node ([results](spikes/s5/RESULTS.md), 2026-12-31: every path accepted and every control failed closed, from a store on local disk; then, with D4 closed for it, the published claim was fetched from Swarm and accepted, the index still local)
 - [x] `docs/results/phase0-<date>.md` summarising the `RESULTS.md` files ([phase0-2026-12-31.md](docs/results/phase0-2026-12-31.md))
 
 **Gate.** All five hold:
 
-1. S1 and S5 pass: the Riemann hypothesis claim, fetched from Swarm by address, is accepted unconditionally on a CPU-only machine, and the wrong-address and tampered-file controls are rejected.
+1. S1 and S5 pass: the Riemann hypothesis claim, fetched from Swarm by address, is accepted unconditionally on a CPU-only machine, and the wrong-address and tampered-file controls are rejected. *Met on 2026-12-31, with the index on local disk ([S5 §6](spikes/s5/RESULTS.md)).*
 2. S6 gives at least one way to serve a claim for a Mathlib declaration without the publication. Without one, quoderat adds little to a file on GitHub, and the project stops or waits for upstream.
 3. S3 and S4 give a storage and lookup cost Peter accepts after seeing the numbers. *Accepted on 2026-12-31.*
-4. D4 is closed, or Peter decides to go on with a local-only demo.
+4. D4 is closed, or Peter decides to go on with a local-only demo. *Closed for one file, the published claim, on 2026-12-31. Open for the rest.*
 5. Neither VLean's authors nor Ix's have shipped lookup of claims by address that is open to other publishers (D13). A download location for their own Mathlib proof does not count.
 
 If the gate fails, stop here. The documents and the spike results stay as the record.

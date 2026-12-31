@@ -269,6 +269,6 @@ A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom
 | Is a claim we assemble accepted: copied, padded, and composed from tree digests? | S6, 2026-12-31: yes to all three; composed claims are byte for byte `vlean open`'s | D9 |
 | Do the files survive a Swarm round trip with a predictable reference, are shared chunks charged once, and at what price? | S3, 2026-12-31, with stand-in bytes on mainnet: yes, yes, and 13.5 to 108 xBZZ a year by what is stored | D7, D10 |
 | Can two sorted files serve cold lookups in one or two range reads? | S4, 2026-12-31: yes, in one read of 32 to 38 KB; the catalogue is the slow part | D8 |
-| How long from a name to an accepted claim? | S5, 2026-12-31, from a local store: 0.1 s for a stored claim, 0.4 s for one composed, 104 s with a statement, which is Lean's time; under 2 s and 2 to 6 s estimated on Swarm | Phase 0 gate |
+| How long from a name to an accepted claim? | S5, 2026-12-31, from a local store: 0.1 s for a stored claim, 0.4 s for one composed, 104 s with a statement, which is Lean's time. The stored claim fetched from Swarm through a gateway, the index local: 1.6 s. With the index on Swarm too, about 3 s and 2 to 6 s by estimate | Phase 0 gate |
 | May VLean's files be mirrored publicly? | the licence merged on 2026-12-31; the example files are asked about in vlean#101 | D4 |
 | What will upstream ship for distribution, and would it take a resolver? | the VLean issue | D13, D5 |

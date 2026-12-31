@@ -95,7 +95,11 @@ class Store:
         """A whole object, against its record: length and SHA-256. Kept in the cache by SHA-256."""
         cached = CACHE / rec["sha256"]
         if cached.exists():
-            return cached.read_bytes()
+            data = cached.read_bytes()
+            if hashlib.sha256(data).hexdigest() == rec["sha256"]:      # a cache file is checked like any other
+                self.source = "the local cache"
+                return data
+        self.source = swarm or "the local store"
         data = self.from_swarm(swarm, rec["ref"], rec["bytes"]) if swarm else self.read(rec["ref"], cap=rec["bytes"])
         if len(data) != rec["bytes"]:
             raise NoResult(f"{what}: {len(data):,} bytes fetched, the record says {rec['bytes']:,}")
@@ -244,6 +248,7 @@ def find_cached(store: Store, cat: RecordStore, address: str, keys: str, notes: 
             notes.append(f"verifier keys do not match: a claim is recorded under keys {pub['keys'][:8]}…, this verifier has {keys[:8]}…")
             continue
         data = store.checked(row, "the claim", swarm)
+        store.claim_source = store.source
         head = claim_header(data)
         if head.get("kind") != "claim" or head.get("before") != EMPTY:
             notes.append(f"the stored claim does not start from the empty tree: its before root is {head.get('before')}")
@@ -366,7 +371,9 @@ def check(args) -> int:
         clock("claims table and claim", t)
         if cached:
             data, rec, root = cached
-            how = "stored claim" + (f", fetched from {args.claims_from}" if args.claims_from else "")
+            how = "stored claim"
+            if args.claims_from:      # say where these bytes came from in this run
+                how += ", from the local cache" if store.claim_source == "the local cache" else f", fetched from {args.claims_from}"
         else:
             t = time.perf_counter()
             hit = find_leaf(store, cat, address)

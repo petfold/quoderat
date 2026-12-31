@@ -23,6 +23,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 **How.** A gateway, a cache or a bad index record supplies bytes other than those recorded.
 **Defence.** Swarm references are derived from content, and through a gateway swarmfs can check every chunk against its address. On top of that, length and SHA-256 are checked against the index record before use, and the verifier rejects a damaged claim anyway. S3 measured the chunk check at 0.22 s a chunk, so claims are read plain and left to the other two checks. A claim composed from a tree file (DESIGN §8) has the verifier as its one check, and a rejection there is reported as bad index data, not as a rejected declaration.
 **Residual.** Denial of service only.
+**Observed (S5, 2026-12-31).** With the published claim on Swarm, a stand-in node that answered with one byte changed, one byte more or one byte fewer got `no result` each time: by the SHA-256, the size cap and the length. A record with another SHA-256 than the bytes Swarm returned got `no result` too. A damaged cache file was first used unchecked, which the run caught, and is now hashed like any fetched file.
 
 ## T4 — Verifier mismatch
 **How.** A claim was produced under one set of embedded keys and is checked with a binary built from another commit. It is rejected, and the user concludes the theorem failed. This will be common: each Lean version that changes a pinned declaration has its own keys, and Lean 4.37 already does (VLEAN §10).

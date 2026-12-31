@@ -4,7 +4,7 @@ One paper check and six experiments. Each experiment is throwaway code under `sp
 
 Ground rules for all of them:
 
-- **Local only.** VLean's files and anything derived from them stay on this machine and a local Bee until D4 closes. No mainnet uploads. On 2026-12-31 Peter allowed the running mainnet node for the Swarm measurements. S3 and S6 put stand-in bytes through it, seeded random data of the same lengths, and nothing of VLean's.
+- **Local only.** VLean's files and anything derived from them stay on this machine and a local Bee until D4 closes. No mainnet uploads. On 2026-12-31 Peter allowed the running mainnet node for the Swarm measurements. S3 and S6 put stand-in bytes through it, seeded random data of the same lengths, and nothing of VLean's. That evening Peter closed D4 for one file, the published claim, and S5 uploaded it with VLean's licence and notice.
 - **No spending** without asking Peter. Use swarmfs's planning calls, which only answer questions, for every postage estimate.
 - **Count chunks.** Every storage figure is given in bytes, in chunks and as the batch depth that holds it, because that is how Swarm charges (DESIGN §4).
 - **Record the setting.** Each `RESULTS.md` starts with the machine (CPU, RAM, disk), the OS, and the commit of `vlean`, swarmfs, recordstore and Bee.
