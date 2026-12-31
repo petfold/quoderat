@@ -58,6 +58,15 @@ Read on or before 2026-12-31. Commit hashes say which state was read. The last s
 - swarmfs: https://github.com/petfold/swarmfs — `put_blob`, `read_reference`, `content_address`, redundancy levels, `stamps`
 - recordstore: https://github.com/petfold/recordstore — the store, `prove` and `verify_proof`, `swarm_store`, `local_first_store`
 - Swarm documentation: https://docs.ethswarm.org/
+- What the README and the issue for VLean say of Swarm, each read on 2026-12-31:
+  - size of the network: https://swarmscan.io/ and `https://api.swarmscan.io/v1/network/stats`, which counted 5,215 nodes in 22 countries, 77% of them in Germany and Finland;
+  - live since 2021: Bee 1.0.0 was released on 2021-06-21, https://github.com/ethersphere/bee/releases/tag/v1.0.0
+  - replication within a neighbourhood: https://docs.ethswarm.org/docs/concepts/DISC/neighborhoods/
+  - erasure coding, four levels that tolerate the loss of 1%, 5%, 10% and 50% of chunks: https://docs.ethswarm.org/docs/concepts/DISC/erasure-coding/
+  - storage incentives, the game that pays postage fees to nodes that prove what they store: https://docs.ethswarm.org/docs/concepts/incentives/redistribution-game/
+  - anyone may extend a batch: `topUp` in `src/PostageStamp.sol` checks no owner, where `increaseDepth` does; https://github.com/ethersphere/storage-incentives at commit `0c35210`
+  - reading a byte range: `Accept-Ranges` and status 206 on downloads in the node's API description, `openapi/Swarm.yaml` in https://github.com/ethersphere/bee
+  - the storage price: `GET /chainstate` on a node, field `currentPrice`, in PLUR per chunk per block
 - For running a local Bee today: `../swarmblk/CLAUDE.md` and `../dappdata/docs/`
 - Names that can point at Swarm content: ENS, https://docs.ens.domains/ (version 2 is the live registrar), and the Gwei Name Service, https://github.com/lucadonnoh/gwei-names
 

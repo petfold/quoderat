@@ -1,6 +1,6 @@
 # Issue for zksecurity/vlean
 
-Status: **filed on 2026-12-31 as [zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101)**. No answer yet. The text below is what was filed.
+Status: **filed on 2026-12-31 as [zksecurity/vlean#101](https://github.com/zksecurity/vlean/issues/101)**. No answer yet. The text below is the issue as it stands: it was edited within the hour, before any reply, to say more about Swarm (the section "Why Swarm" and two phrases in "What it is"). GitHub keeps the first text in the issue's edit history.
 
 Checked on the day, before filing:
 
@@ -18,14 +18,23 @@ Thanks for VLean, and for writing its design down so fully.
 
 Leap's notes say that where users download vlean and Mathlib's proof is still open ([succinct.md](https://github.com/zksecurity/leap/blob/47c20ca98c675db06206965e573a6fd773bcef9b/lab/ideas/vlean/succinct.md#L67), [plan.md](https://github.com/zksecurity/leap/blob/47c20ca98c675db06206965e573a6fd773bcef9b/lab/ideas/vlean/plan.md#L78)), and in #92 a claim is described as something a server may hand to a light client. I am starting a small outside layer for those two things, and would like to fit in with what you plan.
 
-**What it is.** [quoderat](https://github.com/petfold/quoderat) stores publications and claims on [Ethereum Swarm](https://www.ethswarm.org/), which is content-addressed storage, and keeps an index over them:
+**What it is.** [quoderat](https://github.com/petfold/quoderat) stores publications and claims on [Ethereum Swarm](https://www.ethswarm.org/), a decentralised, content-addressed storage network, and keeps an index over them:
 
 - a publication is found by its after root, so a base can be fetched when it is not on disk;
 - a claim is found by a declaration's address, so checking one Mathlib theorem costs about 450 KB and not the 142 MB publication;
 - nothing is trusted: every file is checked against its hash, and every answer by `vlean verify` or `vlean comparator`, called as an external binary;
-- a reader needs only HTTP. Files come from any Swarm gateway.
+- a reader needs only HTTP: files come from a public gateway or from a node of your own, with no account and no key.
 
 It needs no change to VLean. It is at the design stage and nothing is built yet. The design and my reading of VLean's format are in the repository; corrections are welcome. I work on Swarm tooling ([swarmfs](https://github.com/petfold/swarmfs), [recordstore](https://github.com/petfold/recordstore)).
+
+**Why Swarm.** It is a peer-to-peer storage network, live since 2021, with more than 5,000 nodes today ([swarmscan.io](https://swarmscan.io/)) and no operator in the middle. For these files that means:
+
+- **Nobody has to host them.** Storage is paid for in advance, and the uploader can then go offline. It is incentivised: the fees go to the nodes that prove, in a recurring on-chain game, that they still hold their share of the data.
+- **It is permissionless.** Anyone can run a node and anyone can publish, with no account and nobody's approval, so a project could publish claims for its own theorems in the same place. No single party can alter a file or take it down. And anyone can extend the storage of a file they depend on, not only its uploader.
+- **It is redundant.** Every 4 KB chunk is replicated across the nodes nearest its address. On top of that a file can be uploaded with erasure coding, at levels that survive the loss of 1% to 50% of its chunks.
+- **A reference is the Merkle root of the file's chunks.** The bytes cannot be swapped under it, and any byte range can be fetched and checked without the rest, so an index or a publication can be read a few kilobytes at a time.
+- **Identical chunks are stored once.** Every claim opened from one publication carries the same proof, 99.6% of the file. If the proof is aligned to chunk boundaries, each further claim should take about 8 KB of storage, not 450 KB. I have yet to measure that.
+- **An index can change under a fixed address.** A signed feed gives a growing index one address, and an ENS name can point at it.
 
 **Three questions.**
 
@@ -53,6 +62,11 @@ What changed from the first draft, and why:
 - **Two small asks are new**: their index as a documented file (D9, option d) and a way to name the keys (D6). Both came from reading #94 and the source.
 - **It says plainly that nothing is built.** They work fast and in the open, and will check.
 - **It does not mention Ix or the registries.** Ix shipped a proof of Mathlib three days before VLean's announcement and has a demonstration of transfer by content address; Palomar and QED are where Lean results are recorded (CONTEXT §2). The authors know their rival. Naming it in a first message would read as leverage. If they ask why a neutral store, that is the answer: the same layout can serve more than one checker.
+- **"Why Swarm" was added after filing**, at Peter's wish that the issue should make them want to store on Swarm. Every statement in it was checked that day against the network, the node's API description, Swarm's documentation and the postage contract; the sources are in REFERENCES.md under "Swarm side". Three things to keep straight if they ask:
+  - the count of nodes, 5,215, is Swarmscan's, and more than three quarters of them are in Germany and Finland;
+  - erasure coding is named as something Swarm offers. quoderat's own copies are planned without it, so that a reference depends on the bytes alone, with a coded copy beside them (D7);
+  - that claims of one publication share their storage is expected and not yet measured (S3, S6). The issue says so.
+- **It gives no prices**, by Peter's choice. They move: the storage price read from a node that day was a fifth below what two batches had been charged weeks earlier (DESIGN §8).
 
 One issue in `zksecurity/vlean` is enough. The distribution question belongs as much to `zksecurity/leap`, and the links to its notes make that visible. A comment on #99 itself would be noise.
 

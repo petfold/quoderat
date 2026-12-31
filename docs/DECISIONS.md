@@ -62,6 +62,7 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Context.** With erasure coding, a Swarm reference depends on parity the node generates, which swarmfs does not reproduce offline. swarmfs writes at level 2 by default.
 **Recommendation.** Level 0 for everything quoderat stores, uploaded with `put_blob` as a bare data reference. The reference is then a function of the bytes alone, and `swarmfs.content_address` reproduces it without a node. `fs.upload` is not used to name a file: it returns a manifest reference, which also covers a path and metadata.
 **Cost.** No erasure-coded redundancy. If S3 or later use shows retrieval failures, add a second, coded copy under its own reference and keep the level-0 one as the canonical name.
+**Since the issue was filed.** vlean#101 names erasure coding among the reasons for Swarm. If a mirror is ever run for upstream, the coded copy should be there from the first day and not after a failure. Proposed, and it costs chunks: 7.6% more at the first level, 19.6% at the second.
 
 ## D8 — What is stored, and the index schema
 **Status:** open (S2, S3, S4) (*revised 2026-12-31*)
