@@ -1,6 +1,6 @@
 # S6 — Path-only opening: results
 
-Run on 2026-12-31, between 13:35 and 14:00 UTC. Everything here was **run** on the machine below unless a line says it was read.
+Run on 2026-12-31, between 13:35 and 14:00 UTC; step 7 at 21:00 UTC. Everything here was **run** on the machine below unless a line says it was read.
 
 **Answer: yes, in all three forms.** The stock verifier accepts a claim whose opening was copied out of a larger claim, the same claim padded so that its proof starts on a chunk boundary, and a claim whose opening was written from parts: the leaf's line, and a path looked up in the digests that `vlean inspect` prints. The composed claims are, byte for byte, what `vlean open` writes.
 
@@ -149,6 +149,43 @@ Nothing was rejected for how it was made, so there is no request that blocks us.
 2. **`vlean inspect --json` as an interface.** Form (c) takes every digest from it. If its fields change, the tree file has to be rebuilt, not the claims.
 3. **Claims version 2.** vlean#93 adds the exact name to each opening. A publication's leaf line carries the display name only. If that merges as it stands, composing an opening needs the exact name from somewhere, and S6 must be run again.
 
+## 7. The first set, built on local disk
+
+Run on 2026-12-31 at 21:00 UTC, before D16 was put to Peter. Its figures had been read from the list on Mathlib's master and not checked against the publication.
+
+`.venv/bin/python spikes/s6/firstset.py ../vlean/examples/riemann-hypothesis/.lake/packages/mathlib/docs/100.yaml ../vlean/examples/mathlib/Mathlib.vlean spikes/s2/data/mathlib-listing.jsonl spikes/s6/data/mathlib-k16.tree --also ../vlean/examples/riemann-hypothesis/riemannHypothesis.vclaim` (15 s, of which composing, padding and verifying took 3.0 s).
+
+The list is `docs/100.yaml` at Mathlib `v4.36.0` (`fc4f59e5`), the revision VLean's example project pins. The publication was built from a later commit that upstream does not state (VLEAN §2), so each name was looked for among the publication's own leaves.
+
+| | |
+|---|---|
+| Entries in the file | 100 |
+| Entries that name a declaration | 78 |
+| Declarations named | 105 |
+| Of those, leaves of Mathlib's publication | 89 |
+| Not in the publication | 16 |
+| Names with more than one leaf | 0 |
+
+**The 16 are in Mathlib's `Archive`**, a separate library in the same repository: `Theorems100.…`, `AbelRuffini.…`, `Ballot.…`, `Konigsberg.…` and `BuffonsNeedle.…`, for numbers 9, 16, 30, 37, 42, 46, 54, 70, 73, 81, 82, 83, 93 and 99 of the hundred. The publication proves `Mathlib` and what it imports, and the archive is not among that.
+
+Each of the 89 was composed from its leaf's line and the tree file as in step 3, padded as in step 2, and given to `vlean verify` with the three standard axioms allowed:
+
+| Kind | Claims | Accepted, unconditional | Not accepted |
+|---|---|---|---|
+| theorem | 82 | 82 | 0 |
+| definition | 5 | 5 | 0 |
+| inductive member | 2 | 0 | 2 |
+| all | 89 | **87** | 2 |
+
+- The two are `Nat` and `UniqueFactorizationMonoid`: exit 1, `rejected`, `requested inductive member address requires --export`. That is the verifier's rule for the kind (step 1, row 10), and the list names the types themselves there.
+- Every accepted claim goes from the empty tree `4eb417df…ad07` to Mathlib's root `084ec02d…5979`, and uses no axiom outside the three.
+- **Of the hundred theorems, 64 have at least one accepted claim**, and 62 have one for every declaration the file names.
+- Counted offline with `swarmfs.split`: each claim is 145 chunks, and the 87 together are 403 distinct chunks, 142 shared and 3 of each claim's own. With the published claim's 111, which shares none, the set is **514 chunks**. That is depth 17, the smallest batch.
+
+So the first set as built is 88 claims in 514 chunks. The estimate from master's file had been 109 claims in 577.
+
+The claims are under `~/.local/share/quoderat/spikes/s6/firstset/`. Nothing left this machine (D4).
+
 ## What S6 settles
 
 **Pass.** Ten copied claims were accepted by the stock verifier. Padding: yes. Composing: yes.
@@ -156,6 +193,7 @@ Nothing was rejected for how it was made, so there is no request that blocks us.
 | For | What S6 gives |
 |---|---|
 | D9, opening without the library | (a) works as designed, at three chunks a claim for Mathlib's publication. (c) works from stock output and covers every declaration in 49 MB. (b) is not needed: it is 28 times the size of (c) for the same reach. (d) stays the better end if upstream documents its index. **Recommended: (a) for the first set in Phase 1, built by composing; (c) for all of Mathlib in Phase 2.** Peter closed it so that evening. |
+| D16, the first set | Built and verified on local disk (step 7): 87 of the 105 declarations that `docs/100.yaml` names at Mathlib `v4.36.0` give a claim the verifier accepts, for 64 of the hundred theorems. 16 are in Mathlib's archive, which the publication does not cover, and 2 are inductive types. With the published claim: 88 claims, 514 chunks. |
 | D8, what is stored | (c) reads the leaf's line by offset, so it wants the leaf lines readable by range: the unpacked publication or a table of them. |
 | DESIGN §7, the writer side | `quoderat mirror` can make every claim of a publication without calling `vlean open`: one `vlean inspect`, then lookups. `vlean verify` still checks each claim before it is recorded. |
 | The hard rule on hashing | Kept. No digest is computed outside `vlean`. The tree file is a rearrangement of what `vlean inspect` printed, and a wrong digest in it yields a claim the verifier rejects. |
