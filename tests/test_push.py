@@ -150,3 +150,29 @@ def test_the_command_uploads_only_when_told_to(made, bee, capsys, monkeypatch):
     assert spec.endswith(f":{TOPIC}") and len(spec.split(":")[0]) == 40
     assert main(["check", f"address={A1}", "--standard-axioms", "--index", spec, "--bee", node.url, *vlean]) == 0
     assert capsys.readouterr().out.startswith(f"accepted     {A1}\n")
+
+
+def test_a_node_cannot_move_the_feed(made, bee, capsys):
+    """Only the key's owner moves the feed. A node that serves an update the owner did not sign is not believed."""
+    from quoderat.index import IndexProblem
+    where, vlean = made
+    node = bee()
+    index = open_index(where)
+    plan = mirror.plan_push(index)
+    owner = mirror.push(index, plan, node.url, KEY, TOPIC, say=lambda line: None)
+    (address, chunk), = node.socs.items()
+    other = sorted(plan.objects)[0]                                  # some other reference the node holds
+
+    node.socs[address] = chunk[:-32] + bytes.fromhex(other)          # the update points elsewhere; the signature is the old one
+    with pytest.raises(IndexProblem):
+        open_index(f"{owner}:{TOPIC}", url=node.url, refresh=True)
+    assert main(["index", "root", "--refresh", *follow(owner, node)]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("quoderat: ")
+
+    node.socs[address] = chunk[:32] + bytes(65) + chunk[97:]         # no signature at all
+    with pytest.raises(IndexProblem):
+        open_index(f"{owner}:{TOPIC}", url=node.url, refresh=True)
+
+    node.socs[address] = chunk                                       # as the owner signed it
+    assert open_index(f"{owner}:{TOPIC}", url=node.url, refresh=True).root == plan.root

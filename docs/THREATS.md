@@ -70,7 +70,7 @@ T1 to T3 are the ones Phase 1's gate tests directly. Add new entries at the end.
 **Effect.** The same as T1 and T3: wrong hints, wasted fetches.
 **Defence.** The index was never trusted. Readers can pin an index root they have used before.
 **Residual.** Denial of service until the owner publishes under a new key.
-**As built (Phase 1).** The key is read from the environment and from nowhere else, and it is in no message the push prints, including the error when signing fails. A push checks the key's shape before it sends anything. A reader checks the signature of every feed update it uses, through recordstore, and keeps the root it last resolved for a day.
+**As built (Phase 1).** The key is read from the environment and from nowhere else, and it is in no message the push prints, including the error when signing fails. A push checks the key's shape before it sends anything. A reader checks the signature of every feed update it uses, through recordstore, and keeps the root it last resolved for a day. So a node or a gateway cannot move the feed either: a stand-in node that served an update pointing elsewhere under the owner's old signature, or with none, was refused.
 
 ## T11 — Licence
 **How.** VLean's files are mirrored publicly, or its code copied here, without permission.
