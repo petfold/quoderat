@@ -45,11 +45,12 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Consequences.** Phase 1's public mirror waits on the rest: its first set of claims (D16) is composed from the Mathlib publication. Test fixtures are files we write by hand in the documented format.
 
 ## D5 — Stack
-**Status:** proposed (*revised 2026-12-31*)
+**Status:** closed (Peter, 2026-12-31): Python, with `vlean` as an external binary (*revised 2026-12-31*)
 **Options.** (a) Python, wrapping the `vlean` binary; (b) Rust, linking VLean's verifier crate; (c) a browser client.
 **Recommendation.** (a) for everything in Phases 0 and 1, with the read path kept so plain that it is a protocol and not a library (D17).
 **Why.** The writer's work is glue over swarmfs and recordstore, which are Python and ours. D4 rules out linking their crates for now, and linking them would make quoderat part of what is trusted, against D0.
 **What working with upstream changes.** VLean and Leap are Rust, and Leap is built to need nothing beside itself: it carries its own verifier and fetches what is missing on first use. They would not call a Python tool. What they could take is a layout they can read with a few HTTP requests, or a small Rust crate. So the language of this repository matters less to them than D17 does. Write a Rust reader only if they say they would call an external resolver or take a crate, and license it as they license theirs. A verifier compiled for the browser, option (c), becomes possible once D4 closes, and would make a good demonstration later.
+**Decided (Peter, 2026-12-31, about 21:00 UTC).** D5 and D17 were put to him as one question, with three choices: Python calling `vlean` as a separate program, with the read path written down as a protocol; Rust with VLean's verifier linked in; or a browser page with the verifier compiled in. He took the first: "yes, Python calling vlean, with the reading side as a protocol". One reason above has gone since it was written: VLean's source is under the Apache License 2.0 since `47a8e7a`, so D4 no longer forbids linking their crates. He was told so. The reason that stands is D0: a quoderat that contains the verifier is a build the reader must trust. A Rust reader is written only if upstream says they would use one. The browser page stays a later demonstration.
 
 ## D6 — How a verifier build is named
 **Status:** closed (Peter, 2026-12-31): named by the SHA-256 of the keys file with a commit that carries it, and tested with a probe claim (*revised 2026-12-31*)
@@ -151,10 +152,11 @@ Entries marked *revised 2026-12-31* were changed after a second reading of VLean
 **Needs.** D4, D9 option (a), and Peter's word on the postage (D10).
 
 ## D17 — The read path is a protocol
-**Status:** proposed (2026-12-31)
+**Status:** closed (Peter, 2026-12-31, with D5)
 **Decision.** Everything a reader does is specified as bytes to fetch and checks to make: a feed read, HTTP range requests against a Bee node or gateway, SHA-256 and Swarm-hash checks, then the verifier. The Python reader is one implementation. `docs/PROTOCOL.md` is written when S4 has settled the tables.
 **Why.** It is the only form upstream could adopt (D5), it keeps quoderat's own code out of what a reader must trust, and it is what makes an index replaceable.
 **Consequences.** No reader step may need recordstore's or swarmfs's internals beyond what that document states.
+**Decided (Peter, 2026-12-31).** With D5, in one answer: "yes, Python calling vlean, with the reading side as a protocol". Since D8 keeps the head in recordstore, `docs/PROTOCOL.md` has to say how a reader finds the feed's newest update and walks the head's few records, or point to where recordstore states it. The tables need nothing but range requests.
 
 ## D18 — quoderat carries evidence; registries carry results
 **Status:** proposed (2026-12-31)
