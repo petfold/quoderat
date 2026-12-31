@@ -53,7 +53,7 @@ The smallest useful tool, on the pieces Phase 0 proved.
 - [x] `quoderat check`, `claim`, `pull`, `index`, `axioms` and `mirror`. `mirror push` counts what an upload would take. With `--upload` it has run against a stand-in node on the loopback and never against Bee: the upload is the next item
 - [x] The unconditional-acceptance report of DESIGN §6, its tests for conditional and trusted-premise results, and the report for a miss
 - [ ] A public mirror, once D4 allows it and Peter approves the postage (D10): both published examples, and the first set of claims (D16). Built and checked on local disk on 2026-12-31: 307 claims and 4 tables in 1,189 chunks, about 1,223 stamps with the head and the feed, which fit a batch of depth 17 and fit Peter's batch as it stood that night ([results](docs/results/phase1-2026-12-31.md))
-- [ ] README demo, recorded with real output, on a theorem that upstream does not ship as a claim. Recorded against the local first set, for the fundamental theorem of algebra; to be recorded again against the public mirror
+- [ ] README demo, recorded with real output, on a theorem that upstream does not ship as a claim. In the README as recorded against the first set on local disk, for the fundamental theorem of algebra; to be recorded again against the public mirror
 
 **What is left before the gate.** The public mirror, which waits for the rest of D4 and for Peter's word on the upload. Then the gate's own run on a clean machine, against that mirror.
 

@@ -57,6 +57,20 @@ quoderat claim Complex.exists_root -o exists_root.vclaim
 
 `Complex.exists_root` is Mathlib's name for the fundamental theorem of algebra, and [examples/exists-root](examples/exists-root) is the project with the statement. Each command fetches a claim of under 600 KB. The first two run `vlean` on it and print what the verifier accepted: which address, under which axioms, from which root, with which verifier. Only the second ties that address to a statement you wrote. All three work today against an index on local disk, and will work for everyone once the index is public.
 
+On the laptop above, against the index on its own disk, the second command printed this in 16.6 s. The digests are shortened here; the command prints each in full:
+
+```
+accepted     00b18f3e…56b256aa   Complex.exists_root
+statement    Complex.exists_root in module Challenge of the project in ., compared by vlean comparator
+axioms       Classical.choice 060a036f…46c33bbc, Quot.sound 194c418f…2f7427c8, propext 76f1e97f…0b1e9bc4   (allowed: the standard three)
+root         084ec02d…51875979, from the empty tree 4eb417df…2382ad07
+verifier     vlean 47a8e7ae, keys 06617653…35a5f476
+claim        bzz://0a00542c…bc2be23e   577,642 bytes   sha256 3f9354b7…17ba4ba9   (stored claim, fetched from the directory …)
+fetched      13 requests, 604,611 bytes
+```
+
+Here the address on the first line was computed by `vlean` from the statement in `Challenge.lean`, and `vlean comparator` compared the claim with that statement. The root is that of VLean's published Mathlib proof. The reference on the `claim` line is the one those bytes will have on Swarm; the claim is not there yet.
+
 For a declaration that has no stored claim, `quoderat pull ROOT` fetches the whole publication once, checked against the index's record of it, and the claim is then made on your machine with `vlean open`. For Mathlib that is a download of 142 MB and a quarter of a minute for each declaration.
 
 ## What it does not do
