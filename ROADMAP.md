@@ -71,7 +71,7 @@ Then go back to the VLean authors with the demo (D13).
 Only if Phase 2 found users. This is the design in [docs/PROPOSAL.md](docs/PROPOSAL.md).
 
 - [ ] Claims for registry entries: a Palomar or QED entry names a claim, or the index names the entry (D18)
-- [ ] A second succinct checker in the same store: Ix, if its proofs are published as files (DESIGN §9)
+- [ ] A second succinct checker in the same store: Ix, once it can show one theorem of a large library without the library and its proofs are published as files (DESIGN §9, CONTEXT §2.2)
 - [ ] A checker registry: the triple of checker, statement and witness (DESIGN §9)
 - [ ] The statement behind an address: the part of an export that an address depends on, stored beside its claim (DESIGN §9)
 - [ ] A second checker type: recordstore's `verify_proof`, then ontodag's `is_below` certificate, reusing ontodag's certificate envelope

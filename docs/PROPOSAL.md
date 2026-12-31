@@ -41,7 +41,7 @@ None of this is scheduled. See ROADMAP.md, Phase 3.
 A survey made the day this was written ([CONTEXT.md](CONTEXT.md)) changes how much of the proposal is new.
 
 - **The record of checked results exists, in hosted form.** Palomar, incubated by ICARM and the Lean FRO, has registered some 4,700 Lean results since August 2026. QED, a month old, keeps its attestations in a signed append-only log, lets independent witnesses repeat a run, and finds a statement by a hash of its content. Both are the "rely on independent attesters" route of this proposal, already built, for Lean.
-- **Identity by statement exists** four times over: VLean's addresses, Ix's, QED's statement hashes, and Yatima before them.
+- **Identity by content exists** several times over. VLean's addresses and QED's statement hashes identify a statement. Ix's addresses identify a whole declaration, proof included.
 - **The succinct route exists twice**: VLean and Ix.
 
 What is left of the proposal is narrower, and clearer for it:

@@ -36,20 +36,20 @@ Both registries rest on the same evidence: someone ran the check, here is the re
 
 ### 2.2 Other short proofs for Lean
 
-**Ix** (Argument, MIT and Apache-2.0) is VLean's direct rival. Its release 0.5 came on 2026-12-24, three days before VLean's announcement. By its vendor's figures it proves all of Mathlib in about an hour on one GPU into a certificate under half a megabyte, as VLean does. It differs in ways that matter to an index:
+**Ix** (Argument, MIT and Apache-2.0) is VLean's direct rival. Its release 0.5 came on 2026-12-24, three days before VLean's announcement. By its vendor's figures it proves all of Mathlib in about an hour on one GPU into a certificate under half a megabyte, as VLean does. A closer reading on 2026-12-31, of its documentation and source at commit `c160d10` with none of it run, shows where it differs for an index:
 
-- its addresses are BLAKE3 hashes that leave names out, where VLean's are Poseidon2 hashes that include them;
-- it is pinned to Lean 4.34.1, where VLean is on 4.36;
-- it folds twelve libraries across five Lean releases into one catalogue proof, with an inclusion proof per theorem of under 2 KiB;
-- it has a local store, catalogue files, and `ix dev net`, a transfer of artefacts by content address over iroh, which its own documentation calls a demonstration;
-- it offers nothing of release 0.5 to download. The repository has no release files. Its catalogue of libraries is built by a pipeline that keeps each library's environment in a storage bucket, read and written with AWS credentials, for which no public address is given. Its roadmap puts published verification bundles (proof, environment, expected digest) at release 1.0 and names no place for them;
-- its files are larger where it counts. The one Mathlib proof in its repository is a test fixture from September 2026 of 9.8 MB, and by that fixture's own note the environment it is about is 3.3 GB. Stored on Swarm that is about 820,000 chunks and a batch of depth 22, some 550 xBZZ a year, four times everything in DESIGN §8 for VLean. Its inclusion proofs and compressed certificates are small and would cost little.
+- **Its addresses cover the proof.** They are BLAKE3 hashes of a whole constant, with names left out. Its own source says that recomputing one needs "the full constant record", so a reader who has only a statement cannot compute the address of a theorem. They compile the theorem themselves, proof and all, or take the address on trust. VLean's address of a theorem is made from its name and type. Ix's planned answer is a proved elaborator, `ix elab`, which the quickstart calls a preview that gives no typing judgment.
+- **One theorem of a large library cannot yet be shown without the library.** `ix margin` makes an inclusion proof of 257 bytes, and binds it to a certificate only when the table is the whole proved environment, of at most 256 constants. A chosen subset of a larger environment is refused. Proofs of under 2 KiB into a catalogue of twelve libraries are in the README and the announcement, with a demonstration in the browser. The repository's code has no such proof: a search finds the figures in the README alone. Claims of membership and of a constant's type exist, and `ix verify` refuses them unless told otherwise.
+- **So a reader needs the environment.** A certificate alone says that an environment with a given root type-checks. To learn that a theorem is in it takes the environment file or a compile of one's own. Mathlib's environment is 2.24 GiB by the README, and 3.3 GB for the test fixture of September 2026 that is the one Mathlib proof in the repository.
+- **Nothing of release 0.5 can be downloaded.** There are no release files and no prebuilt verifier. A build from source peaks at 56 GiB of memory and needs Linux, though verifying then runs in 8 to 16 GiB. The library environments go to a storage bucket, read and written with AWS credentials, for which no public address is given. The roadmap puts published verification bundles (proof, environment, expected digest) at release 1.0 and names no place for them.
+- **It has its own transfer by content address**, `ix dev net` over iroh, which its documentation calls a demonstration, beside a local store and catalogue directories.
+- It is pinned to Lean 4.34.1, where VLean is on 4.36.
 
-The last two points were read on 2026-12-31 at Ix commit `c160d10`; the storage figure is ours, computed offline as in DESIGN §8. Whether a reader needs that environment to check one theorem is not yet known, and S0 asks.
+On Swarm a certificate would be about 120 chunks. Mathlib's environment would be about 590,000, a batch of depth 21, where everything in DESIGN §8 for VLean fits depth 20. That arithmetic is ours, done offline as in DESIGN §8.
 
 Earlier and smaller attempts at the same thing exist: zkPi (2024), Yatima (the Ix team's first try), pico-lean, lean-succinct, and zk-nanoda, which by its own account stores proofs on Arweave. The survey listed these and did not read them closely.
 
-So there are two serious succinct checkers for Lean, with two address schemes and two Lean versions, and neither has a shared place for its claims.
+So there are two serious succinct checkers for Lean, with two address schemes and two Lean versions. Only VLean has, today, a small file that shows one theorem and an address that a reader can compute from a statement. Neither has a shared place for what it produces.
 
 ### 2.3 What the Lean community is doing about trust
 
@@ -77,7 +77,7 @@ So the community already knows the problem of serving a large derived artefact t
 
 ## 3. What this means for quoderat
 
-**Very little of the idea is new.** Addresses computed from a Lean statement exist four times over: VLean, Ix, QED, and Yatima before them. Registries of checked results exist and are busy. Short proofs of Lean checking exist twice. What nobody has built, as far as a day's search could find, is the plumbing between them: a place where a succinct claim can be fetched by the address of what it proves, from storage that no single party has to keep running, through a read path that any tool can follow.
+**Very little of the idea is new.** Addresses computed from Lean content exist several times over: VLean's and QED's from a statement, Ix's from a whole declaration with its proof. Registries of checked results exist and are busy. Short proofs of Lean checking exist twice. What nobody has built, as far as a day's search could find, is the plumbing between them: a place where a succinct claim can be fetched by the address of what it proves, from storage that no single party has to keep running, through a read path that any tool can follow.
 
 That is a narrow thing, and it should be described narrowly:
 
@@ -98,7 +98,7 @@ That is a narrow thing, and it should be described narrowly:
 4. **Formats change under us** (THREATS T9), for months yet.
 5. **A registry stores claims itself**, in its own bucket. Then the index has no reason to exist apart from theirs, and the right move is to give them the code.
 
-**One thing follows for design.** Ix's inclusion proofs and VLean's openings have the same shape: one proof of a few hundred kilobytes shared by a whole library, and a path of a kilobyte or two per theorem. The storage forms of DESIGN §8 fit both. Keeping the index namespaced by checker costs nothing now, and a store that serves two rival checkers would be neutral plumbing in a way that an accessory to one of them is not. Ix is already licensed, so it is also the fallback for a public demonstration if D4 does not close. S0 looks at whether its proofs are published as files.
+**One thing follows for design, and a closer reading took half of it back.** Keeping the index namespaced by checker costs nothing now, and a store that serves two rival checkers would be neutral plumbing in a way that an accessory to one of them is not. The first version of this paragraph went further: it said that Ix's inclusion proofs have the shape of VLean's openings, that the storage forms of DESIGN §8 fit both, and that Ix could stand in for a public demonstration if D4 does not close. For Ix 0.5 none of that holds (§2.2). It has no small file that shows one theorem of a large library, and no address that a reader can compute from a statement. What Swarm could hold for it today is certificates, which are small, and environments, which are gigabytes.
 
 ## 4. What the review of 2026-12-31 changed
 
@@ -126,6 +126,6 @@ Before each spike (S0 does this):
 
 - `zksecurity/vlean`: the head of `main`; our issue, vlean#101, and any answer to it; vlean#99 (licence), #93 (claims version 2), #94 (the local index), #92, #97 (names in addresses).
 - `zksecurity/leap`: the branch `vlean-main`, and the line in `lab/ideas/vlean/plan.md` about where users get VLean and Mathlib's proof.
-- `argumentcomputer/ix`: whether its proofs and catalogue are published as files (not on 2026-12-31, §2.2), what a reader needs to check one theorem, and whether `ix dev net` grows into a service.
+- `argumentcomputer/ix`: whether its proofs and environments are published as files (not on 2026-12-31, §2.2); whether `ix margin` learns to bind one theorem of a large library to a certificate; whether `ix elab` comes to tie a statement to an address; and whether `ix dev net` grows into a service.
 - Palomar and QED: any mention of succinct proofs or claims in an entry.
 - Lean releases: which version Mathlib and the registries' entries are on, against the version VLean's keys serve.

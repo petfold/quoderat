@@ -217,13 +217,13 @@ Instances beside VLean:
 
 | Checker | Statement | Witness |
 |---|---|---|
-| Ix's verifier (CONTEXT §2.2) | a Lean declaration, by Ix's own address | a catalogue proof and an inclusion proof |
+| Ix's verifier (CONTEXT §2.2) | a Lean declaration, by Ix's own address, which covers its proof | a certificate and, in release 0.5, the library's environment |
 | recordstore `verify_proof` | a key is, or is not, under a root | a trie proof envelope |
 | ontodag `is_below` verifier at a registry version | X is below Y at root R | an `is_below` certificate |
 | a build toolchain | these sources build to this binary | nothing; the run is the check |
 | Lean's kernel, by replay | a declaration type-checks | the exported proof term |
 
-The first of these is the nearest. Ix's witness has the shape of VLean's: one proof of a few hundred kilobytes shared by a whole library, and a path of a kilobyte or two per theorem. The storage forms of §8 fit it unchanged, and one store that serves two rival checkers shows the generality better than any checker of our own.
+The first of these looked the nearest and is not there yet. Ix's certificate has the size of VLean's proof. But release 0.5 has no small witness for one theorem of a large library, and its address of a theorem cannot be computed from a statement (CONTEXT §2.2). The storage forms of §8 would fit once it has both. One store that serves two rival checkers would still show the generality better than any checker of our own.
 
 Registries are the other neighbour (CONTEXT §2.1). Palomar and QED record that a hosted run checked a result. An entry of theirs could name a claim, or a claim record could name an entry (D18).
 
