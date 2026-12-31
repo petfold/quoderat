@@ -1,35 +1,38 @@
 # quoderat roadmap
 
-Each phase ends at a gate that decides whether the next is worth building. Phase 0 is days of work, not weeks. Details: [docs/DESIGN.md](docs/DESIGN.md), [docs/SPIKES.md](docs/SPIKES.md).
+Each phase ends at a gate that decides whether the next is worth building. Phase 0 is days of work, not weeks. Details: [docs/DESIGN.md](docs/DESIGN.md), [docs/SPIKES.md](docs/SPIKES.md). What upstream is doing, and why the plan was revised on 2026-12-31: [docs/CONTEXT.md](docs/CONTEXT.md).
 
 **Current phase: 0, not started.**
 
 ## Phase 0 — Find out whether the slice works
 
-Six spikes with stock tools and throwaway code. Runbook: [docs/SPIKES.md](docs/SPIKES.md). Everything stays on a local Bee (D4).
+One paper check and six spikes with stock tools and throwaway code. Runbook: [docs/SPIKES.md](docs/SPIKES.md). Everything stays on a local Bee (D4).
 
 Owner's tasks:
 
+- [x] Create `petfold/quoderat` (2026-12-31)
+- [x] Confirm the licence for this repository (D3): BSD-3-Clause (2026-12-31)
 - [ ] File the VLean issue ([docs/outreach/vlean-issue.md](docs/outreach/vlean-issue.md)); record the link in D4 and D13
-- [ ] Create `petfold/quoderat`; claim `quoderat` on PyPI
-- [ ] Confirm the licence for this repository (D3)
+- [ ] Claim `quoderat` on PyPI
 
-Spikes:
+Spikes, in the order they run:
 
-- [ ] S1 — build `vlean`, verify the published Riemann hypothesis claim on a CPU, name the verifier build
-- [ ] S2 — anatomy of a publication: sizes, record counts, the cost of opening one theorem, listing every declaration
-- [ ] S3 — Swarm round trip of a publication and a claim: identical bytes, reference predictable offline, time, postage estimate
-- [ ] S4 — the index at scale in recordstore: build, size, cold lookups from Swarm, inclusion and absence proofs
-- [ ] S5 — end to end: from a name to an accepted claim on a machine with only `vlean` and a Bee node
-- [ ] S6 — path-only opening: can a claim be served without the reader downloading the publication?
-- [ ] `docs/results/phase0-<date>.md` summarising the six `RESULTS.md` files
+- [ ] S0 — paper checks: upstream's state, the VLean commit to test, the storage forms priced in chunks
+- [ ] S1 — build `vlean`, verify the published Riemann hypothesis claim on a CPU, name the verifier's keys, run the comparator
+- [ ] S2 — anatomy of a publication: sizes, record counts, the cost of opening one theorem, listing every declaration, the digest tree
+- [ ] S6 — path-only opening: is a claim we assemble accepted, when copied, when padded and when composed from tree digests?
+- [ ] S3 — Swarm round trip of a publication and a claim: identical bytes, reference predictable offline, shared chunks charged once, time, postage
+- [ ] S4 — the index: two sorted tables and a small catalogue, cold lookups from Swarm, against the first draft's form
+- [ ] S5 — end to end: from a name or a statement to an accepted claim on a machine with only `vlean` and a Bee node
+- [ ] `docs/results/phase0-<date>.md` summarising the `RESULTS.md` files
 
-**Gate.** All four hold:
+**Gate.** All five hold:
 
 1. S1 and S5 pass: the Riemann hypothesis claim, fetched from Swarm by address, is accepted unconditionally on a CPU-only machine, and the wrong-address and tampered-file controls are rejected.
-2. S3 and S4 give a storage and lookup cost Peter accepts after seeing the numbers.
-3. D4 is closed, or Peter decides to go on with a local-only demo.
-4. VLean has not announced its own registry that makes this redundant (D13).
+2. S6 gives at least one way to serve a claim for a Mathlib declaration without the publication. Without one, quoderat adds little to a file on GitHub, and the project stops or waits for upstream.
+3. S3 and S4 give a storage and lookup cost Peter accepts after seeing the numbers.
+4. D4 is closed, or Peter decides to go on with a local-only demo.
+5. Neither VLean's authors nor Ix's have shipped lookup of claims by address that is open to other publishers (D13). A download location for their own Mathlib proof does not count.
 
 If the gate fails, stop here. The documents and the spike results stay as the record.
 
@@ -38,24 +41,27 @@ If the gate fails, stop here. The documents and the spike results stay as the re
 The smallest useful tool, on the pieces Phase 0 proved.
 
 - [ ] Package `quoderat` (Python ≥ 3.11), CI running `pytest`
+- [ ] `docs/PROTOCOL.md`: what a reader fetches and checks, with no reference to our code (D17)
 - [ ] `wire.py`: reader and writer for the line format, tested on hand-written files
-- [ ] `vlean.py`: subprocess wrapper, JSON results, timeouts, verifier build identity
-- [ ] `swarm.py`: upload at the pinned redundancy level, fetch with length and SHA-256 checks, the local cache
-- [ ] `index.py`: the schema S4 settled (D8), read by owner and topic, written by a signer
+- [ ] `vlean.py`: subprocess wrapper, JSON results, timeouts, the keys of the local binary
+- [ ] `swarm.py`: upload at the pinned redundancy level as bare blobs, fetch with length and SHA-256 checks, the local cache
+- [ ] `index.py`: the catalogue and the tables S4 settled (D8), read by owner and topic, written by a signer
 - [ ] `quoderat mirror`, `pull`, `claim`, `check`, `index`
-- [ ] The unconditional-acceptance report of DESIGN §6, and its tests for conditional and trusted-premise results
-- [ ] A public mirror of VLean's two published examples, once D4 allows it and Peter approves the postage (D10)
-- [ ] README demo, recorded with real output
+- [ ] The unconditional-acceptance report of DESIGN §6, its tests for conditional and trusted-premise results, and the report for a miss
+- [ ] A public mirror, once D4 allows it and Peter approves the postage (D10): both published examples, and the first set of claims (D16)
+- [ ] README demo, recorded with real output, on a theorem that upstream does not ship as a claim
 
-**Gate.** On a clean machine with `vlean` and a Bee node or gateway, `pip install quoderat` then `quoderat check riemannHypothesis --module Challenge --project . --standard-axioms` prints an unconditional acceptance, with the address computed from the statement, in a time Peter accepts. Every control in THREATS.md T1–T3 fails closed.
+**Gate.** On a clean machine with `vlean`, Lean and a Bee node or gateway, `pip install quoderat` then `quoderat check NAME --module Challenge --project . --standard-axioms`, for one of the theorems in the first set, prints an unconditional acceptance, with the address computed from the statement, having fetched less than a megabyte, in a time Peter accepts. `quoderat claim NAME -o x.vclaim` writes a file that stock `vlean verify` accepts. Every control in THREATS.md T1–T3 fails closed.
 
 Then go back to the VLean authors with the demo (D13).
 
-## Phase 2 — Open without the library
+## Phase 2 — Every declaration
 
-- [ ] The opening table or the upstream hook, whichever S6 chose (D9)
+- [ ] The digest tree, upstream's index or the opening table, whichever S6 and upstream's answer chose (D9)
 - [ ] `quoderat claim` for any Mathlib declaration without downloading the publication
-- [ ] The small upstream change, if VLean wants it: resolve `--base` by root through an external command
+- [ ] The small upstream change, if VLean or Leap wants it: a base or a claim resolved by root or address through an external command or a URL
+- [ ] A reader in Rust, only if upstream would use it (D5)
+- [ ] A publication for a second Lean version, when upstream makes one, to show that the index spans versions
 - [ ] A second index operator, to show that indexes are replaceable (DESIGN §5)
 
 **Gate.** A claim for a randomly chosen Mathlib declaration is fetched and accepted with less than a megabyte transferred.
@@ -64,11 +70,14 @@ Then go back to the VLean authors with the demo (D13).
 
 Only if Phase 2 found users. This is the design in [docs/PROPOSAL.md](docs/PROPOSAL.md).
 
+- [ ] Claims for registry entries: a Palomar or QED entry names a claim, or the index names the entry (D18)
+- [ ] A second succinct checker in the same store: Ix, if its proofs are published as files (DESIGN §9)
 - [ ] A checker registry: the triple of checker, statement and witness (DESIGN §9)
+- [ ] The statement behind an address: the part of an export that an address depends on, stored beside its claim (DESIGN §9)
 - [ ] A second checker type: recordstore's `verify_proof`, then ontodag's `is_below` certificate, reusing ontodag's certificate envelope
 - [ ] A plan document in factbond: rung 0 accepts any registered checker; the claim kinds no checker settles
 - [ ] The proposal put to an organisation that could carry it, so the larger version does not depend on one person's spare time
 
 ## Not planned
 
-Proving. Hosting a prover. On-chain verification. A token. Any change to Bee or to VLean's formats.
+Proving. Hosting a prover. On-chain verification. A token. Any change to Bee or to VLean's formats. Verifying conditional claims (D14).

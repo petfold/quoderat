@@ -1,15 +1,18 @@
 # quoderat: design
 
-Status: design draft, 2026-12-31. Nothing implemented, nothing measured. Open choices are in [DECISIONS.md](DECISIONS.md), and the experiments that close them in [SPIKES.md](SPIKES.md). The VLean facts used here are in [VLEAN.md](VLEAN.md).
+Status: design draft, revised 2026-12-31 after a second reading of VLean, of its open pull requests and of Leap's. Nothing implemented. Nothing measured with VLean's tools; the storage arithmetic in §5 and §8 was computed offline with swarmfs and is an estimate until S3 and S4 measure it. Open choices are in [DECISIONS.md](DECISIONS.md), and the experiments that close them in [SPIKES.md](SPIKES.md). The VLean facts used here are in [VLEAN.md](VLEAN.md). Where the project sits among other work is in [CONTEXT.md](CONTEXT.md).
 
 ## 1. Purpose and non-goals
 
-VLean proves a whole Lean library once and lets anyone check one theorem from a short claim. Two things are missing around it:
+VLean proves a whole Lean library once and lets anyone check one theorem from a short claim. Its authors want a library of reusable proofs to grow from this, and describe a claim as something a server may hand to a light client. Three things are missing around it:
 
-- a place where publications live and can be found by root;
-- a way to get the claim for one theorem without first downloading the library's publication.
+- **a place where publications live** and can be found by root. Upstream says so itself: Leap's notes call it open where users download VLean and Mathlib's proof, and both are put in place by hand today (VLEAN §9);
+- **the claim for one theorem without the library**. Today that takes the publication, 142 MB compressed for Mathlib, and a pass over all of it;
+- **a way to ask whether a claim for an address already exists**, across publications, publishers and Lean versions.
 
-quoderat supplies both, on content-addressed storage. It has three parts: files on Swarm, an index, and a resolver that fetches a claim and hands it to the `vlean` verifier.
+quoderat supplies these on content-addressed storage. It has three parts: files on Swarm, an index, and a resolver that fetches a claim and hands it to the `vlean` verifier.
+
+The first user it should serve is the one upstream is building for: a Lean project that names a claim file in place of a proof (VLEAN §10). `quoderat claim` writes that file.
 
 Non-goals:
 
@@ -18,6 +21,7 @@ Non-goals:
 - **Deciding truth or meaning.** See §2.
 - **Consensus.** Acceptance is a deterministic check anyone can repeat. Nothing here needs agreement between parties.
 - **Changing VLean.** v0 needs no upstream change.
+- **Conditional claims.** v0 checks claims that start from the empty tree and no others (D14).
 - **Other checkers.** That is Phase 3 (§9).
 
 ## 2. The trust statement
@@ -25,9 +29,9 @@ Non-goals:
 Someone who uses quoderat to conclude that a theorem holds relies on exactly these:
 
 1. **The VLean verifier** they built, from a commit they chose, and its cryptographic assumptions (VLEAN §8).
-2. **The address.** Either they computed it from their own statement, or they chose to accept an address someone gave them.
+2. **The address.** Either it was computed from their own statement, or they chose to accept an address someone gave them.
 3. **The axioms** they allowed.
-4. **Lean's elaborator and `lean4export`**, which turn their statement into kernel terms, and their own reading of the definitions the statement mentions.
+4. **Their toolchain**: the elaborator and `lean4export`, at the versions they ran, which turn their statement into kernel terms. And their own reading of the definitions the statement mentions.
 
 They do not rely on anything else:
 
@@ -38,109 +42,166 @@ They do not rely on anything else:
 | The mirror operator | no | as above |
 | A claim file | no | the verifier rejects it |
 | Display names, filenames | no | never used as evidence |
-| quoderat's own code | only to pass arguments and report faithfully | kept small; `--show-command` prints the exact `vlean` invocation so the user can run it by hand |
+| What a record says about where a publication came from | no | it is a hint for rebuilding addresses; a wrong hint costs a wasted build |
+| quoderat's own code | only to pass arguments and report faithfully | kept small; `--show-command` prints the exact `vlean` invocations so the user can run them by hand |
 
-Three consequences shape the tool:
+Four consequences shape the tool:
 
-- **The address has a provenance, and the report states it.** `computed` means `vlean hash` derived it from the user's export or module in this run. `given` means the user supplied `address=H`. `index` means it was looked up by name, and nothing ties it to a statement.
-- **Axiom addresses are never taken from the index.** An axiom's address commits to its name and type. A lying index could offer the address of a different, inconsistent axiom under a familiar name. Axiom addresses come from the user's own export, or from a table in this repository that S1 derives with `vlean hash` and anyone can re-derive.
+- **The address has a provenance, and the report states it.** `computed` means `vlean` derived it from the user's project or export in this run. `given` means the user supplied `address=H`. `index` means it was looked up by name, and nothing ties it to a statement.
+- **With a statement, VLean does the comparing.** For provenance `computed` the verdict comes from `vlean comparator`, which builds the user's statement, derives its address, its info digest and the addresses of the permitted axioms, and requires the claim to open exactly those (D15). quoderat fetches the claim and does no comparing of its own.
+- **Axiom addresses are never taken from the index.** An axiom's address commits to its name and type. A lying index could offer the address of a different, inconsistent axiom under a familiar name. On the `computed` path the comparator derives them from the user's project by name. For a given address they come from the user's own flags, or from a table in this repository that S1 derives with `vlean hash` and anyone can re-derive.
 - **The meaning limit.** A claim shows that a declaration with a given address has a derivation. It never shows that the statement says what its author intends. That depends on the definitions it mentions, down to the library's. quoderat reports acceptance and never the word "true". ontodag's contract states the same limit for its certificates: proofs attest structure, never truth.
+
+One more fact follows from how addresses are made:
+
+- **An address belongs to a build.** The same Lean source gives another address under another Lean version, another toolchain or another Mathlib commit, because the address covers every definition under the statement as it was elaborated (VLEAN §2). So a miss in the index is weak evidence. It can mean that nobody has proved the statement, or that the user's build differs from the publisher's in one definition far below. The resolver says which it looks like (§6), and every publication record carries what its publisher says it was built from.
 
 ## 3. Objects
 
-- **Verifier build.** A VLean commit together with the keys embedded in the binary built from it. Claims verify only under matching keys, so every record names the build (D6).
+- **Verifier keys.** The verifying keys embedded in a `vlean` binary. A claim verifies only under the keys it was made with. Many commits share one set of keys; a new Lean version or a change of rules makes a new one. Every record names its keys and a commit that carries them (D6).
 - **Publication.** A file with a before root, an after root, a tree of declaration leaves, at most one reference to a base, and one proof.
 - **Declaration.** An address, an info digest, a display name, and one or more axiom sets it has been proved under.
-- **Claim.** A file with the same two roots, one or more openings and the proof. Self-contained when the before root is the empty tree.
+- **Claim.** A file with the same two roots, one or more openings and the proof. Self-contained when the before root is the empty tree. The proof is nearly all of it, and is the same for every claim of one publication (VLEAN §7).
 
-In the terms of the general design (§9), a checked fact is a triple. Here the checker is a verifier build, the statement is an address with a set of allowed axioms and the empty before root, and the witness is a claim.
+In the terms of the general design (§9), a checked fact is a triple. Here the checker is a verifier with its keys, the statement is an address with a set of allowed axioms and the empty before root, and the witness is a claim.
 
 ## 4. Bytes on Swarm
 
-- **Whole files, byte for byte.** A publication is stored exactly as upstream published it, so its SHA-256 can be compared with one upstream states. Claims are stored as `vlean open` wrote them. Whether a publication is also stored uncompressed is D8, after S2 and S3.
-- **Redundancy level 0** (D7, proposed). With no erasure coding, the Swarm reference is a pure function of the bytes, and `swarmfs.content_address` computes it without a node. Anyone holding a file can confirm that the Swarm copy is the same file. Any other level makes the reference depend on parity the node generates.
-- **Every stored object has a record**: reference, byte length, SHA-256, encoding, redundancy level, verifier build, source URL, date.
-- **Fetching.** Read the header line first by range, to confirm kind and roots before pulling a large file. Check length and SHA-256 after. Cap the size at the record's length.
+- **Whole files, byte for byte.** A publication is stored exactly as upstream published it, so its SHA-256 can be compared with one upstream states. Whether it is also stored uncompressed, which range reads need, is D8, after S2 and S3.
+- **Bare data references.** A file is stored with swarmfs's `put_blob` and read with `read_reference`. Its reference is then the Swarm hash of the bytes and of nothing else. A manifest reference, which is what `fs.upload` returns, also covers a path and metadata, and is not used to name a file.
+- **Redundancy level 0** (D7, proposed). With no erasure coding, `swarmfs.content_address` computes the reference without a node. Anyone holding a file can confirm that the Swarm copy is the same file. swarmfs cannot do that for any other level, because the node generates the parity.
+- **Count chunks, not bytes.** Postage is paid per 4 KB chunk slot. A batch doubles in price with each step of depth, and it is full when any one of its 65,536 buckets is. A record stored as its own blob costs a whole chunk however small it is. So the design prefers a few large files read by range to many small blobs (§5, §8).
+- **Every stored object has a record**: reference, byte length, chunk count, SHA-256, encoding, redundancy level, verifier keys, date, and where else the same bytes can be had.
+- **A second source.** A record may name another place for the same bytes, such as upstream's own URL. SHA-256 makes one source as good as another. So a large file need not be on Swarm for the index to be useful, and Mathlib's publication can be listed with upstream's URL until the postage for it is approved (D10).
+- **Fetching.** Read the header line first by range, to confirm kind and roots before pulling a large file. Check length and SHA-256 after. Cap the size at the record's length. Through a gateway, swarmfs checks every chunk against its address, so a gateway need not be trusted.
 - **The cache** is `QUODERAT_HOME/objects/<sha256>`. For `vlean`, materialise the needed files in a scratch directory and pass every base explicitly with `--base`. Do not rely on VLean's sibling-file search.
 - **Availability is best effort.** A postage batch has a finite life. The index can say when a batch was due to expire, but only a fetch shows whether the bytes are still there (THREATS T7).
 
 ## 5. The index
 
-A recordstore store, published through a Swarm feed, read by owner address and topic. Keys are namespaced by checker from the first version, so other checkers can be added beside VLean without a migration.
+The index has two parts, because its contents are of two kinds.
 
-Proposed schema (D8; S4 measures it):
+**The catalogue** is small and changes: which publications exist, which claims are ready, which verifier keys there are. It is a recordstore store, published through a Swarm feed and read by owner address and topic. Keys are namespaced by checker and by hash version from the first version, so other checkers and a later VLean hash can sit beside this one without a migration.
 
 | Key | Value |
 |---|---|
 | `meta/schema` | schema version |
-| `vlean/pub/<after>` | `before`, `base` (a root or null), `ref`, `bytes`, `sha256`, `encoding`, `redundancy`, `verifier`, `wire` (`version`, `hash_version`), `decls` (count), `source`, `added` |
-| `vlean/decl/<address>` | `name`, and `entries`: a list of `info`, `axioms`, `axset`, `pub` (an after root) |
-| `vlean/claim/<address>/<axset>` | `ref`, `bytes`, `sha256`, `before`, `after`, `verifier`, `added` |
-| `vlean/name/<display name>` | a list of addresses |
+| `vlean/keys/<keys>` | commits that carry these keys, the Lean versions they serve, one small claim known to verify under them (a probe, D6), and any advisory against them (THREATS T5) |
+| `vlean/h6/pub/<after>` | `before`, `base` (a root or null), `sources`, `bytes`, `chunks`, `sha256`, `encoding`, `redundancy`, `keys`, `wire`, `decls` (count), `origin`, `proof`, `tables`, `added` |
+| `vlean/h6/claim/<address>` | a list of entries: `ref`, `bytes`, `sha256`, `before`, `after`, `keys`, `wire`, `info`, `axioms`, `added` |
 
-`axset` is our own key for an axiom set: the SHA-256 of its addresses, sorted, joined by newlines. It is not VLean's set digest, which we do not compute.
+`origin` is what the publisher says the declarations were built from: the Lean version, the toolchain, each package with its revision, and the SHA-256 of the export if known. It is a hint for rebuilding addresses and proves nothing. `proof` is the publication's proof line stored once on its own. `tables` names the files below. An entry's `axioms` are the addresses themselves, so the resolver can pick the entry that fits what the user allows; the first draft's own hash of an axiom set is gone.
+
+**The tables** are large and never change: one set per publication, built once by the mirror from the publication and named in its catalogue record with length and SHA-256.
+
+| Table | Rows | Read by |
+|---|---|---|
+| `addresses` | one per leaf, fixed width, sorted by address: address, info digest, leaf number, axiom-set number, and the byte offset of the leaf's line in the uncompressed publication | one or two range reads: addresses are hashes, so a row's place can be estimated from its value |
+| `names` | display name and leaf number, sorted by name | a binary search by range read, under a small sparse top |
+| `tree` | the digest of every node of the publication's tree (Phase 2, §8) | a few range reads along a path |
+
+S4 settles the row layouts. Names are lookup hints, and one display name can stand for several declarations.
 
 Properties this gives:
 
-- **One root names a version of the whole index**, and recordstore proves inclusion and absence against it. "This index version has no claim for address H" is a checkable statement.
+- **One root names a version of the catalogue**, and recordstore proves inclusion and absence against it.
 - **Entries only accumulate.** A record is a hint that some bytes exist. Two indexes merge by union, and a conflict costs nothing, because every hint is checked downstream.
 - **Anyone can run one.** An index is a feed with an owner. A reader may follow several. Replacing the operator changes nothing about what is trusted.
+- **It can be read without our code.** A lookup is a feed read and a handful of HTTP range requests against a Bee node or a gateway. Any language can do that in a page of code (D17).
 
-The size is the open question: about 740,000 declaration records and as many name records for Mathlib alone.
+**Why the listing is not in recordstore.** The first draft put a record per declaration and a record per name in recordstore: about 1.5 million records for Mathlib. recordstore writes one blob per record and one per trie node, so that is about 1.6 million chunks, which needs a postage batch of depth 22. At the price seen on Swarm in late 2026 such a batch costs about 550 xBZZ a year. The two sorted tables hold the same information in about 25,000 chunks: 15,000 to 18,000 for `addresses` at 80 to 100 bytes a row, and some 10,000 for `names` if a name averages fifty bytes. S2 gives the real sizes and S4 measures both forms, the small one first.
+
+**Finding an index.** An index is named by its owner address and topic. A name-service record may point at one, since both ENS and the Gwei Name Service can carry a Swarm content hash. That is a convenience for readers and adds no trust.
 
 ## 6. Resolution and the report
 
 `quoderat check SELECTOR` does four things.
 
-1. **Fix the address.** From `--export FILE` or `--module MOD --project DIR` through `vlean hash` (provenance `computed`); from `address=H` (`given`); or from the index by name (`index`).
-2. **Find a claim.** Look up `vlean/claim/<address>/…`. If there is one, fetch it and check length and SHA-256. If not, find the declaration's publication, pull it and its bases, and run `vlean open`.
-3. **Verify.** Run `vlean verify CLAIM --address H` with the axiom flags, `--json`, and a timeout.
+1. **Fix the address.** From `--module MOD --project DIR` or `--export FILE` through `vlean hash --json`, which also gives the info digest (provenance `computed`); from `address=H` (`given`); or from the `names` tables (`index`).
+2. **Find a claim.** Look up `vlean/h6/claim/<address>` and take an entry whose keys match the local verifier, whose before root is the empty tree and whose axioms are among those allowed. Fetch it and check length and SHA-256. If there is none, find a publication whose `addresses` table has the address and make a claim from it: by the path-only route of §8 where that exists, else by pulling the publication and its bases and running `vlean open`.
+3. **Verify.** With a statement: `vlean comparator` in the user's project, then `vlean verify --json` for the details of the report. Both must accept. With an address alone: `vlean verify CLAIM --address H` with the axiom flags. Always with a timeout.
 4. **Report** what the verifier returned.
 
 ```
   name or statement
-        │  vlean hash (yours)  or  index (hint)
+        │  vlean hash (yours)  or  names table (hint)
         ▼
-     address ──► index: claim? ──yes──► fetch claim ─────────────┐
-                    │ no                                         ▼
-                    └──► pull publication + bases ─► vlean open ─► vlean verify ─► report
+     address ──► catalogue: claim? ──yes──► fetch claim ────────────────┐
+                    │ no                                                ▼
+                    └──► addresses table: which publication?      vlean comparator
+                              │                                   vlean verify ──► report
+                              ├─ path-only opening (§8) ────────────────▲
+                              └─ pull publication + bases ─► vlean open ┘
 ```
 
 The report is the product. It has one shape, in text and in `--json`:
 
 ```
-accepted     3ce705e0…fb3891d   riemannHypothesis   (address computed from Challenge.lean)
+accepted     3ce705e0…fb3891d   riemannHypothesis
+statement    Challenge.lean in this project, compared by vlean comparator
 axioms       Classical.choice, Quot.sound, propext   (allowed: the standard three)
-root         <after>, from the empty tree
-verifier     vlean <commit>
-claim        bzz://<ref>   446,898 bytes   sha256 <…>
+root         51d792b5…27f3f020, from the empty tree
+verifier     vlean 5be3cca, keys 06617653…
+claim        bzz://<ref>   446,898 bytes   sha256 8313b829…
 ```
 
 Rules for it:
 
 - The first word is `accepted` only for an unconditional acceptance as VLEAN §6 defines it.
-- A before root other than the empty tree prints `accepted conditionally on <root>`. Trusted premises are listed.
-- Provenance `index` prints `address taken from the index, not checked against a statement`.
-- A rejection prints `rejected` and the verifier's reason from stderr. A timeout, a missing file or a hash mismatch prints `no result` with the cause. Neither is ever shown as a failure of the theorem.
-- Exit codes follow `vlean`: 0 accepted unconditionally, 1 rejected or conditional without `--allow-conditional`, 2 could not run.
+- The `statement` line carries the provenance. For `given` it reads `none: address given by you`. For `index` it reads `none: address taken from the index by name, not checked against a statement`.
+- A rejection prints `rejected` and the verifier's reason from stderr. Neither a rejection nor anything below is ever shown as a failure of the theorem.
+- `no result` covers everything else, with the cause: no claim found, a fetch that failed, a hash mismatch, a timeout, a missing binary, verifier keys that do not match the claim's, or a claim that does not start from the empty tree.
+- Exit codes: 0 accepted unconditionally, 1 rejected by the verifier, 2 no result.
+
+**When the address is not found.** If the name is in some publication under another address, say so, with that publication's `origin` beside what the user's project pins:
+
+```
+no result    no claim for 7a41…e2c0, the address your build gives riemannHypothesis
+             the name is published at 3ce705e0…fb3891d, built from Lean 4.36.0 and mathlib v4.36.0
+             your project pins Lean 4.37.0 and mathlib v4.37.0
+             an address covers every definition under the statement; rebuild at the published revisions to compare
+```
+
+Telling the user which definition differs needs the addresses of the statement's whole closure on both sides. That is later work (§9).
 
 ## 7. The writer side
 
 A writer holds the index feed's key and a postage batch.
 
-- `quoderat mirror FILE...` uploads publications and their bases, writes the `pub` records, and lists every leaf into `decl` and `name` records by reading the file line by line.
+- `quoderat mirror FILE...` uploads publications and their bases, or lists them by URL, writes the `pub` records with the `origin` the operator states, and builds the tables by reading each file once, line by line.
+- **Claims are made in batches and stored aligned** (§8). `vlean open` takes many selectors in one call. The writer splits the result into one claim per opening and uploads each.
 - **The claim cache.** When a writer resolves a claim that was not cached, it uploads the claim and records it. A cached claim needs no trust, since it is checked on every use, so a bad entry only wastes a fetch.
-- **Pre-opening.** `vlean open` takes many selectors in one call, so a chosen set of claims can be prepared in batches.
+- **The first set** (D16): the Riemann hypothesis claim, and a claim for each declaration that Mathlib's own `docs/100.yaml` names for Freek Wiedijk's hundred theorems: 108 declarations today. About 330 chunks, with names people already know.
 - **One writer per feed.** Several operators means several feeds, not shared keys.
 
-## 8. Opening without the library (Phase 2)
+## 8. Opening without the library
 
-For a declaration with no cached claim, the reader must today pull the publication, 142 MB compressed for Mathlib, and open it. Two ways to avoid that, chosen after S6 (D9):
+For a declaration with no cached claim, the reader must today pull the publication and open it. The published claim shows what a cheaper route can use: of its 446,898 bytes, 445,313 are the proof, which every claim of that publication repeats, and the opening itself is 1,125 bytes (VLEAN §7).
 
-- **An opening table.** Open every declaration in batches with the stock tool. Store each `opening` line with its axiom set under `vlean/open/<after>/<address>`, and the publication's proof once. A reader fetches one record and the proof, assembles a claim file in the documented line format, and gives it to the stock verifier. This writes VLean's format but computes none of its hashes. S6 checks that such a claim is accepted and what the table costs.
-- **An upstream hook.** VLean resolves a base, or reads a layout, through an external command. Cleaner, and it needs their agreement.
+Four ways, the cheapest to try first. D9 chooses after S6.
 
-Either way the transfer for one theorem falls to the proof, a few hundred kilobytes, plus a record.
+- **(a) Aligned claims, made on demand.** A claim whose opening line is padded with JSON whitespace so that the proof line starts on a 4,096-byte boundary. Swarm then stores the proof's chunks once for the whole publication, and each further claim costs two new chunks: its first and its root. The file is still a complete claim that the stock verifier reads, it has its own reference, and one GET fetches it. VLean's format allows free whitespace inside a line. S6 tests that padding is accepted, and S3 that the shared chunks are not charged twice.
+- **(b) An opening table.** Every opening made ahead of time, in one sorted file. A reader fetches one row and the proof and assembles a claim. About 1.5 GB for Mathlib.
+- **(c) A digest tree.** The digest of every node of the publication's tree, stored once, as `vlean inspect --json` prints them at full depth: about 50 MB for Mathlib. A reader takes the leaf's own fields from the publication by a range read, takes the sibling digests along its path from the tree file, and writes the opening line itself. This covers every declaration for the price of one small file. It is how transparency logs serve inclusion proofs from static files. It also asks the most of us: we would compose an opening from parts instead of copying one. S6 tests whether such a claim is accepted.
+- **(d) Upstream's own index.** vlean#94 gives VLean exactly this structure as a local cache: the digests of a base's tree and the record of each name, 86 MB for Mathlib. If it became a documented file that `vlean open` could read by range from a URL, quoderat would only have to host it. The issue asks.
+
+What each costs, in chunks and in the smallest batch that holds it at swarmfs's default overflow risk of 1%, computed offline with swarmfs 0.16.0 at redundancy level 0:
+
+| Stored | Chunks | Batch depth | xBZZ a year | xBZZ a month |
+|---|---|---|---|---|
+| (a) for the first set of claims (D16), with the publications listed by upstream's URL | 330 | 17 | 17 | 1.4 |
+| Both publications as published | 37,000 | 19 | 69 | 5.7 |
+| The same with the two tables of §5 | 65,000 | 20 | 138 | 11.5 |
+| The same with (c) and the Mathlib publication uncompressed | 176,000 | 20 | 138 | 11.5 |
+| (b) | 364,000 | 21 | 276 | 23 |
+| (a) for every declaration | 1,480,000 | 22 | 551 | 46 |
+| The first draft's index, a record per declaration and per name | 1,630,000 | 22 | 551 | 46 |
+
+Three of these inputs are guesses until S2: the uncompressed size of Mathlib's publication (taken as 400 MB), the length of names, and the row layouts. The price is about 3.6 × 10⁹ PLUR per chunk per day, as two batches bought in November and December 2026 were charged. S3 asks the network again.
+
+Each step of depth doubles the price. One batch of depth 20 holds everything needed to serve a claim for any Mathlib declaration. No form that stores a claim or a record per declaration fits below depth 22.
+
+So the plan is (a) for a chosen set in Phase 1, and (c) or (d) for full coverage in Phase 2. (b) is the fallback if (c) is not accepted.
 
 ## 9. What generalises (Phase 3)
 
@@ -156,40 +217,50 @@ Instances beside VLean:
 
 | Checker | Statement | Witness |
 |---|---|---|
+| Ix's verifier (CONTEXT §2.2) | a Lean declaration, by Ix's own address | a catalogue proof and an inclusion proof |
 | recordstore `verify_proof` | a key is, or is not, under a root | a trie proof envelope |
 | ontodag `is_below` verifier at a registry version | X is below Y at root R | an `is_below` certificate |
 | a build toolchain | these sources build to this binary | nothing; the run is the check |
 | Lean's kernel, by replay | a declaration type-checks | the exported proof term |
+
+The first of these is the nearest. Ix's witness has the shape of VLean's: one proof of a few hundred kilobytes shared by a whole library, and a path of a kilobyte or two per theorem. The storage forms of §8 fit it unchanged, and one store that serves two rival checkers shows the generality better than any checker of our own.
+
+Registries are the other neighbour (CONTEXT §2.1). Palomar and QED record that a hosted run checked a result. An entry of theirs could name a claim, or a claim record could name an entry (D18).
 
 What to reuse when that time comes:
 
 - **ontodag's certificate envelope**, `{format, version, root, subject, evidence}`, with formats versioned by name. A VLean claim would be one more format.
 - **factbond**, for what no checker settles: whether a statement means what its author intends, and whether a checker is sound. Bonds also fit checks that are too costly to repeat and have no succinct proof. They do not fit a claim that verifies in milliseconds, which is evidence and needs no one's word.
 
-Nothing in v0 depends on this section. The checker namespace in the index keys (§5) is the only provision made for it.
+One thing v0 leaves out belongs here as well: **the statement behind an address**. quoderat maps an address to evidence for it, and not to what it says. A reader who is handed an address can only learn the statement by building the library at the right revision. The part of an export that an address depends on is small, 11 MB for the Riemann hypothesis against 352 MB for the whole (VLEAN §7), and `vlean hash` recomputes the address from it. Stored beside the claim, it would let a reader check that an address and a statement belong together without a Lean build, and would let the resolver say which definition differs when two builds disagree. Mathlib is under the Apache licence, so storing its terms is allowed. Not measured, not scheduled.
+
+Nothing in v0 depends on this section. The namespaces in the index keys (§5) are the only provision made for it.
 
 ## 10. The command line
 
 | Command | Does |
 |---|---|
-| `quoderat check SELECTOR [axiom flags] [--export FILE \| --module MOD --project DIR]` | resolve, verify, report (§6) |
+| `quoderat check SELECTOR [axiom flags] [--module MOD --project DIR \| --export FILE]` | resolve, verify, report (§6) |
 | `quoderat claim SELECTOR -o FILE` | resolve to a claim file without verifying |
 | `quoderat pull ROOT` | fetch a publication and its bases into the cache |
 | `quoderat mirror FILE...` | writer: upload and index (§7) |
-| `quoderat index show \| root \| prove KEY` | inspect the index; inclusion or absence proof for a key |
+| `quoderat index show \| root \| prove KEY` | inspect the catalogue; inclusion or absence proof for a key |
 | `quoderat axioms --export FILE` | derive axiom addresses with `vlean hash` |
 
-A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom flags mirror `vlean verify`: `--no-axioms`, `--allow-axiom H`, `--allow-any-axioms`, plus `--standard-axioms` for the three standard axioms from the table of §2. Every command takes `--json` and `--show-command`.
+A selector is a display name, `address=H` or `core=H`, as in `vlean open`. Axiom flags mirror `vlean verify`: `--no-axioms`, `--allow-axiom H`, `--allow-any-axioms`, plus `--standard-axioms` for the three standard axioms. Every command takes `--json` and `--show-command`.
+
+`quoderat claim` is the command a Leap project would use: it writes the file that `succinct theorem … from "x.vclaim"` names (VLEAN §10; that syntax is on a branch and may change).
 
 ## 11. Open questions
 
 | Question | Answered by | Decision |
 |---|---|---|
-| Does the published claim verify on an ordinary CPU, and how is a verifier build named? | S1 | D6 |
-| What does opening one theorem cost today? | S2 | D8, D9 |
-| Do the files survive a Swarm round trip with a predictable reference, and at what price? | S3 | D7, D10 |
-| Can recordstore hold the index with fast cold lookups? | S4 | D8 |
+| Does the published claim verify on an ordinary CPU, and how are verifier keys named? | S1 | D6 |
+| Does `vlean comparator` give the verdict we need for the `computed` path? | S1 | D15 |
+| What does opening one theorem cost today, and how deep do leaves sit? | S2 | D8, D9 |
+| Is a claim we assemble accepted: copied, padded, and composed from tree digests? | S6 | D9 |
+| Do the files survive a Swarm round trip with a predictable reference, are shared chunks charged once, and at what price? | S3 | D7, D10 |
+| Can two sorted files serve cold lookups in one or two range reads? | S4 | D8 |
 | How long from a name to an accepted claim? | S5 | Phase 0 gate |
-| Is a claim assembled from an opening table accepted? | S6 | D9 |
-| May VLean's files be mirrored publicly? | the VLean issue | D4 |
-| Is VLean planning its own registry? | the VLean issue | D13 |
+| May VLean's files be mirrored publicly? | vlean#99, the VLean issue | D4 |
+| What will upstream ship for distribution, and would it take a resolver? | the VLean issue | D13, D5 |

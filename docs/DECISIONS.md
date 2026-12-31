@@ -4,6 +4,8 @@ One entry per choice with lasting effect. Format: context, options, decision, co
 
 Add new entries at the end. Do not renumber.
 
+Entries marked *revised 2026-12-31* were changed after a second reading of VLean, its open pull requests and Leap's. The reasons are in [CONTEXT.md](CONTEXT.md) and [VLEAN.md](VLEAN.md). No entry that Peter closed was changed in substance.
+
 ---
 
 ## D0 — Scope: transport and index
@@ -12,10 +14,11 @@ Add new entries at the end. Do not renumber.
 **Consequences.** No prover, no hosted verifier, no service anyone must trust. The honest claim on the README is small, and stays small.
 
 ## D1 — Name
-**Status:** closed (Peter, 2026-12-31)
+**Status:** closed (Peter, 2026-12-31; confirmed the same day with the prior uses below in view)
 **Decision.** `quoderat`: repository, package and command. *Quod erat*, "which was", common to *quod erat demonstrandum* for proofs and *quod erat faciendum* for constructions.
 **Considered.** `qed` (taken on PyPI and crates.io, too generic to search), `itfollows`, `checksout`, `checkstore`, `fairwitness`, `resjudicata`, `steelyard`.
-**Consequences.** Free on PyPI and crates.io on 2026-12-31; claim it early. One prior use found: a long-running personal tech blog of the same name, not software.
+**Prior uses, found on 2026-12-31.** `quoderat.io`, an early-access commercial service that audits GitLab merge requests and derives its name as we do; `quoderat.org`, a worldbuilding wiki; a long-running personal tech blog. None is about formal proof. Trade mark registers were not checked. Separately, QED, a registry of Lean proofs at `qedsquare.com`, takes its name from the phrase ours is cut from; the two words do not look or sound alike.
+**Consequences.** The repository is `github.com/petfold/quoderat`, created 2026-12-31. The name was free that day on PyPI, crates.io and npm, and as `quoderat.eth` and `quoderat.gwei` (D10). Claim it on PyPI early. The README says the project is unrelated to the other uses. If this grows beyond a side project, check the trade mark registers before it does.
 
 ## D2 — A project of its own
 **Status:** closed by starting this repository (2026-12-31); recommended in the discussion of 2026-12-12
@@ -25,55 +28,66 @@ Add new entries at the end. Do not renumber.
 **Consequences.** factbond's side is a plan document there, later (Phase 3).
 
 ## D3 — Licence of this repository
-**Status:** proposed
-**Options.** (a) BSD-3-Clause, as recordstore, swarmfs, ontodag, factbond, hansa, swarmblk and dappdata; (b) something else.
-**Recommendation.** (a). Add `LICENSE` when Peter confirms.
+**Status:** closed (Peter, 2026-12-31)
+**Options.** (a) BSD-3-Clause, as recordstore, swarmfs, ontodag, factbond, hansa, swarmblk and dappdata; (b) Apache-2.0, as VLean will be if vlean#99 merges, and as Leap, Lean and Mathlib are; (c) something else.
+**Decision.** (a). `LICENSE` is in the repository from its first public commit.
+**Note.** BSD-3-Clause code can be used in an Apache-2.0 project. If a reader is ever written for upstream to take (D5), license that piece as they license theirs.
 
 ## D4 — VLean has no licence
-**Status:** open (waiting on the VLean issue; link: …)
-**Context.** At `5be3cca` their repository has no licence file and no `license` field in its Cargo manifests. Without a grant, redistribution and modification are not clearly permitted. This is not legal advice; asking them settles it.
+**Status:** open; upstream has a pull request for it (*revised 2026-12-31*)
+**Context.** At `5be3cca` their repository has no licence file and no `license` field in its Cargo manifests. Without a grant, redistribution and modification are not clearly permitted. This is not legal advice. vlean#99, opened on 2026-12-30 by one of their own contributors and not yet merged, puts VLean under the Apache License 2.0 with a `NOTICE` file, and says the repository's lack of a licence is why.
 **Decision until answered.** No VLean source or artefacts in this repository. Nothing of theirs on a public network. `vlean` is an external binary each user builds from their checkout. Spikes run on a local Bee.
-**Closes when.** They add a licence, or give written permission to mirror the published examples, or Peter decides the project stays a local demo.
+**Closes when.** vlean#99 or its like is merged; or they give written permission to mirror the published examples; or Peter decides the project stays a local demo.
+**Still to ask.** Whether the licence is meant to cover the published example files, which are generated data and include an object in Git LFS. One line from them settles it. The issue asks.
 **Consequences.** Phase 1's public mirror waits on this. Test fixtures are files we write by hand in the documented format.
 
 ## D5 — Stack
-**Status:** proposed
+**Status:** proposed (*revised 2026-12-31*)
 **Options.** (a) Python, wrapping the `vlean` binary; (b) Rust, linking VLean's verifier crate; (c) a browser client.
-**Recommendation.** (a). swarmfs and recordstore are Python, the work is glue, and D4 rules out linking their crates for now. (b) becomes interesting only if the verifier should run in a browser or a service.
+**Recommendation.** (a) for everything in Phases 0 and 1, with the read path kept so plain that it is a protocol and not a library (D17).
+**Why.** The writer's work is glue over swarmfs and recordstore, which are Python and ours. D4 rules out linking their crates for now, and linking them would make quoderat part of what is trusted, against D0.
+**What working with upstream changes.** VLean and Leap are Rust, and Leap is built to need nothing beside itself: it carries its own verifier and fetches what is missing on first use. They would not call a Python tool. What they could take is a layout they can read with a few HTTP requests, or a small Rust crate. So the language of this repository matters less to them than D17 does. Write a Rust reader only if they say they would call an external resolver or take a crate, and license it as they license theirs. A verifier compiled for the browser, option (c), becomes possible once D4 closes, and would make a good demonstration later.
 
 ## D6 — How a verifier build is named
-**Status:** open (S1)
+**Status:** open (S1) (*revised 2026-12-31*)
 **Context.** Claims verify only under a binary with matching embedded keys. The published examples name a commit and a pull request for their key pins.
-**Options.** (a) the VLean commit alone; (b) a digest of the key pins, if the binary reports one; (c) both.
-**Leaning.** (c), with the commit as the fallback if S1 finds no way to read the pins.
-**Consequences.** Every index record carries this identifier. The resolver refuses to report an acceptance without one.
+**Read since.** `vlean --version` prints the workspace version, which is `0.0.0`. The keys are one file in the source tree, `crates/vlean-join/src/verifying_keys.bin`, 1,100,830 bytes, whose SHA-256 at `5be3cca` is `06617653…f476`. Many commits share one set of keys. A new Lean version changes the kernel key, and Leap's notes recommend that one verifier accept a list of keys.
+**Options.** (a) the VLean commit alone; (b) the SHA-256 of the keys file in the checkout the binary was built from; (c) both; (d) a probe: a small claim recorded with each set of keys, which a binary either accepts or does not.
+**Leaning.** (c) to name, (d) to test. A binary that accepts the probe has the keys, whatever it calls itself. The commit is the fallback if S1 finds the file's hash does not track the keys.
+**Consequences.** Every index record carries this identifier. The resolver refuses to report an acceptance without one, and reports a mismatch of keys as `no result`, never as `rejected`.
+**To ask upstream.** A command that prints the embedded pins or a digest of them.
 
 ## D7 — Redundancy level for stored files
-**Status:** proposed (S3 confirms)
-**Context.** With erasure coding, a Swarm reference depends on parity the node generates and cannot be computed offline. swarmfs writes at level 2 by default.
-**Recommendation.** Level 0 for everything quoderat stores. The reference is then a function of the bytes, and `swarmfs.content_address` reproduces it without a node.
+**Status:** proposed (S3 confirms) (*revised 2026-12-31*)
+**Context.** With erasure coding, a Swarm reference depends on parity the node generates, which swarmfs does not reproduce offline. swarmfs writes at level 2 by default.
+**Recommendation.** Level 0 for everything quoderat stores, uploaded with `put_blob` as a bare data reference. The reference is then a function of the bytes alone, and `swarmfs.content_address` reproduces it without a node. `fs.upload` is not used to name a file: it returns a manifest reference, which also covers a path and metadata.
 **Cost.** No erasure-coded redundancy. If S3 or later use shows retrieval failures, add a second, coded copy under its own reference and keep the level-0 one as the canonical name.
 
 ## D8 — What is stored, and the index schema
-**Status:** open (S2, S3, S4)
-**Questions.** Is a publication stored compressed as upstream published it, uncompressed, or both? One record per declaration, or names folded in? Is the listing of every declaration worth its size, or should the index hold only publications and cached claims at first?
-**Starting point.** DESIGN §4 and §5.
+**Status:** open (S2, S3, S4) (*revised 2026-12-31*)
+**Questions.** Is a publication stored compressed as upstream published it, uncompressed, or both? What holds the listing of every declaration?
+**Starting point.** DESIGN §4 and §5: a small catalogue in recordstore, and per publication two sorted tables read by range. Range reads need the uncompressed publication.
+**Why the starting point moved.** recordstore writes one blob per record and one per trie node. A record per declaration and a record per name is about 1.6 million chunks for Mathlib, a batch of depth 22, about 550 xBZZ a year at the late-2026 price. The same listing as two sorted files is about 25,000 chunks. Computed offline with swarmfs 0.16.0 from guessed row sizes; S4 measures both.
+**Also proposed.** Keys carry the hash version (`vlean/h6/…`), since vlean#97 may change what an address is. A claim entry lists its axiom addresses, and our own hash of an axiom set is dropped. A publication record carries an `origin`: what its publisher says it was built from.
 
 ## D9 — Opening without the library
-**Status:** open (S6)
-**Options.** (a) an opening table we build with the stock tool; (b) a hook in VLean; (c) neither, and uncached theorems cost a publication download.
-**Decides.** The content of Phase 2.
+**Status:** open (S6) (*revised 2026-12-31*)
+**Options.** (a) whole claims padded so that Swarm stores the proof once, made on demand; (b) an opening table we build with the stock tool; (c) a digest tree, from which a reader composes an opening; (d) VLean's own index, made readable by range, if upstream agrees; (e) none, and uncached theorems cost a publication download.
+**Leaning.** (a) for a chosen set in Phase 1. (c) or (d) for all of Mathlib in Phase 2, with (b) as the fallback. DESIGN §8 has the cost of each.
+**Decides.** What Phase 1 stores and the content of Phase 2.
 
 ## D10 — The public mirror
-**Status:** open (Peter; needs D4 and S3's price table)
-**Questions.** Who pays the postage, for how long, from which batch, and under whose feed key the index is published.
+**Status:** open (Peter; needs D4 and S3's price table) (*revised 2026-12-31*)
+**Questions.** Who pays the postage, for how long, from which batch, under whose feed key the index is published, and under what name readers find it.
+**What is known.** Three sizes, at the late-2026 price (DESIGN §8). The first set of claims (D16) with the catalogue, and the publications listed by upstream's URL: a few hundred chunks, depth 17, 17 xBZZ a year or 1.4 a month. Both publications as published: 37,000 chunks, depth 19, 69 a year or 5.7 a month. Everything needed to serve any Mathlib declaration: depth 20, 138 a year or 11.5 a month. A large file can be listed with upstream's URL instead of a Swarm copy, since SHA-256 makes the sources equal.
+**A name for the index.** `quoderat.eth` and `quoderat.gwei` were both unregistered on Ethereum mainnet on 2026-12-31 (read from ENS's v2 registrar and from the Gwei Name Service's contract). Either can carry a Swarm content hash. About 8 USDC a year for the first, 0.0005 ETH a year for the second. Not needed before Phase 1.
 **Rule meanwhile.** Ask before any spend or mainnet upload.
 
 ## D11 — VLean's address is the identifier for Lean statements
-**Status:** proposed
+**Status:** proposed (*revised 2026-12-31*)
 **Decision.** quoderat does not define its own hash for Lean statements. The index is keyed by VLean's address as the `vlean` binary computes it.
 **Why.** It already has the properties wanted: a theorem's address leaves out the proof, and it commits to everything the statement mentions.
-**Costs.** It binds us to their hash version (6 at writing), and names are part of the address, so renamed duplicates stay distinct. Both are accepted for v0.
+**Costs.** It binds us to their hash version (6 at writing), and names are part of the address, so renamed duplicates stay distinct. A third cost was not in the first draft: an address belongs to a build. The same source gives another address under another Lean version, toolchain or Mathlib commit (VLEAN §2). All three are accepted for v0, and DESIGN §5 and §6 answer the third with the `origin` field and the report for a miss.
 
 ## D12 — The general store waits
 **Status:** closed (strategy agreed with Peter, 2026-12-31)
@@ -81,6 +95,42 @@ Add new entries at the end. Do not renumber.
 **Provision.** Index keys are namespaced by checker from the first version (DESIGN §5).
 
 ## D13 — Relationship with VLean upstream
-**Status:** open (issue: …)
-**Plan.** File the issue now, with the licence question and a description of what we intend. Come back with a demo after Phase 1. Ask then for the one small change that would help: resolving a base by root through an external command.
-**Stops the project.** VLean shipping its own registry that covers the same ground.
+**Status:** open (issue: not yet filed) (*revised 2026-12-31*)
+**What upstream is doing.** VLean's first consumer is Leap, zkSecurity's own Lean toolchain: a theorem there can name a claim file in place of its proof. Leap's notes call it open where users download VLean and Mathlib's proof, and list a place for them among the things to do before that work lands. The licence has a pull request. VLean has no registry and its design mentions none (VLEAN §9, §10).
+**Plan.** File the issue now ([outreach/vlean-issue.md](outreach/vlean-issue.md)). It asks what they plan for distribution and offers a content-addressed mirror, found by root and by address. Come back with a demo after Phase 1. Ask then for whichever small change their answer points to: a base or a claim resolved through an external command or a URL, their index as a documented file, a way to print the key pins.
+**What would stop the project.** Upstream shipping lookup of claims by address that is open to other publishers. A download location for their own Mathlib proof is not that: quoderat would list it as one more source (DESIGN §4).
+**Not only VLean.** Ix, a rival succinct checker for Lean, shipped a proof of Mathlib three days before VLean's announcement and has a demonstration of transfer by content address (CONTEXT §2.2). The same stop condition applies if it becomes a public network. Until then it is a second possible source of claims, and it is already licensed.
+
+## D14 — v0 checks only claims from the empty tree
+**Status:** proposed (2026-12-31)
+**Context.** The first draft printed `accepted conditionally` for a claim with another before root, behind an `--allow-conditional` flag. Read again, `vlean verify` does not accept such a claim on its own: it needs `--initial` naming the publication or list that the claim rests on, and reads all of it (VLEAN §6).
+**Decision.** quoderat never passes `--initial`. A claim whose before root is not the empty tree is reported as `no result`, with the root. The flag is dropped.
+**Why.** One fewer way to show something weaker than a proof as a proof (THREATS T2), and no code for a case nobody has asked for.
+**Still required.** The report reads `conditional`, `initial.basis` and `assumed_axioms_missing_self` from the verifier's JSON and refuses to print `accepted` unless all three say unconditional.
+
+## D15 — With a statement, the verdict is `vlean comparator`'s
+**Status:** proposed (S1 step 7 confirms) (2026-12-31)
+**Context.** Tying an address to a statement means deriving the address, the info digest and the permitted axioms' addresses from the user's own project. `vlean comparator` does all three and then verifies the claim from the empty tree, in the shape of the Lean FRO's Comparator. Its JSON output is the verdict alone.
+**Decision.** On the `computed` path quoderat fetches the claim by the address `vlean hash` gives, runs `vlean comparator` for the verdict and `vlean verify --json` for the details it prints. Both must accept.
+**Why.** quoderat then compares nothing itself, and axiom addresses come from the user's project by name. It needs no table of axiom addresses on this path.
+**Cost.** The user's project is built, which runs its code (THREATS T16), and needs Lean and Mathlib's build cache on the machine.
+
+## D16 — The first set of claims
+**Status:** proposed (2026-12-31)
+**Decision.** Phase 1 mirrors the Riemann hypothesis claim and a claim for each declaration named in Mathlib's `docs/100.yaml`, which tracks Freek Wiedijk's list of a hundred theorems. At Mathlib's master on 2026-12-31 that file names 108 declarations for 81 of the hundred; the other 19 are proved in projects outside Mathlib and are not in its publication.
+**Why.** The Riemann hypothesis claim is already a file in VLean's repository, so fetching it shows nothing a download from GitHub does not. A theorem that is only inside the 142 MB publication does. These theorems are few, known by name, kept current by Mathlib, and cost about 330 chunks as padded claims.
+**Care.** Take the list from the Mathlib revision the publication was built from. Names move between revisions.
+**Needs.** D4, D9 option (a), and Peter's word on the postage (D10).
+
+## D17 — The read path is a protocol
+**Status:** proposed (2026-12-31)
+**Decision.** Everything a reader does is specified as bytes to fetch and checks to make: a feed read, HTTP range requests against a Bee node or gateway, SHA-256 and Swarm-hash checks, then the verifier. The Python reader is one implementation. `docs/PROTOCOL.md` is written when S4 has settled the tables.
+**Why.** It is the only form upstream could adopt (D5), it keeps quoderat's own code out of what a reader must trust, and it is what makes an index replaceable.
+**Consequences.** No reader step may need recordstore's or swarmfs's internals beyond what that document states.
+
+## D18 — quoderat carries evidence; registries carry results
+**Status:** proposed (2026-12-31)
+**Context.** Two registries of Lean-verified results are live and large: Palomar, incubated by ICARM and the Lean FRO, with some 4,700 results, and QED. Both record what a statement says, where its source is, who wrote it and that a hosted run checked it. Palomar adds an automated review of meaning. The first draft of this project did not know of them (CONTEXT §2.1).
+**Decision.** quoderat does not record titles, authors, subjects, reviews, or anything else about what a statement means or whether it matters. A record may carry a registry's identifier as a lookup hint, on the same footing as a display name. Finding results by subject is the registries' work.
+**Why.** They have the standing and the people for it. What they lack is evidence a reader can check in a moment without rebuilding the project, and that is what a claim is. Copying their part would add nothing and would blur D0.
+**Consequences.** The first link outward in Phase 3 is between a registry entry and a claim. An entry already holds what is needed to compute the address: the challenge file, the toolchain and the dependency revisions. The README says in its first screen that this is not a registry.

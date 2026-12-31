@@ -1,39 +1,50 @@
 # VLean: the facts this design rests on
 
-Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30) and from the blog post of 2026-12-27. **Nothing here has been reproduced.** S1 and S2 reproduce it. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
+Read from `zksecurity/vlean` at commit `5be3cca` (2026-12-30, still the head of `main` on 2026-12-31), from the blog post of 2026-12-27, and from the open pull requests and design notes of `zksecurity/vlean` and `zksecurity/leap` as they stood on 2026-12-31. **Nothing here has been run through `vlean`.** S1 and S2 reproduce it. Where VLean and this file disagree, VLean is right: correct this file and note the commit.
 
-This is a digest in our own words, with pointers. VLean's repository carries no licence (D4), so do not paste its text or code here.
+Two kinds of statement are marked apart from the rest:
 
-Pointers: `README` is their README.md, `DESIGN §n` their DESIGN.md, `gpu` their docs/gpu-proving.md, `hashing` their docs/hashing.md, `ex/…` their examples directory.
+- **read from the file** — a size, hash or line count taken from a published file itself, with `sha256sum` or a few lines of Python and no VLean tool;
+- **open PR** — something a pull request or a branch proposes and `main` does not have. It may change or never merge.
+
+This is a digest in our own words, with pointers. VLean's repository carries no licence yet (D4), so do not paste its text or code here.
+
+Pointers: `README` is their README.md, `DESIGN §n` their DESIGN.md, `gpu` their docs/gpu-proving.md, `hashing` their docs/hashing.md, `ex/…` their examples directory, `blog` the post of 2026-12-27, `vlean#n` and `leap#n` pull requests or issues, `leap-notes` the folder `lab/ideas/vlean` on Leap's branch `vlean-main`.
 
 ## 1. What VLean proves
 
 A short cryptographic proof that a set of Lean 4 declarations has a typing derivation under Lean's kernel rules, starting from nothing (README; DESIGN §1).
 
-- The kernel's rules are written as purpose-built circuits on OpenVM's proof system. There is no zkVM and no guest program. The prover supplies a derivation as witness tables and the circuit checks each row against one rule (DESIGN §1).
+- The kernel's rules are written as purpose-built circuits: a Plonky3 circuit on SWIRL, the hash-based proof system of the OpenVM team (README, "Architecture"). There is no zkVM and no guest program. The prover supplies a derivation as witness tables and the circuit checks each row against one rule (DESIGN §1).
 - Three circuits: **Kernel** checks a batch of declarations assuming its imports; **Link** shows the imports are already in the tree and appends the new leaves; **Join** combines proofs recursively and lets the tree be rearranged or pruned (README).
 - Input is `lean4export` output, NDJSON, format 3.1.0 (DESIGN §3.3).
 - Declared non-goals: zero knowledge, anything above the kernel, `unsafe` and `partial` declarations, on-chain verification for now (the first verifier is native Rust; an EVM wrapper is a later option), and reproducing the C++ kernel's search strategy (DESIGN §2).
 
 ## 2. Addresses
 
-An address identifies a declaration by its Lean name and its content, including the addresses of everything it mentions (DESIGN §5.1, §6).
+An address identifies a declaration by its Lean name and its content, including the addresses of everything it mentions (DESIGN §5.1, §6). The blog calls it the root of a Merkle DAG that pins the meaning of every object the definition refers to.
 
 - A digest is eight BabyBear field elements, written as 64 lowercase hex digits. The hash is Poseidon2 over BabyBear (DESIGN §6.1; wire format in §10.10). It is not keccak, so an address is not a Swarm reference.
-- **Names are part of the address.** Two declarations with identical bodies and different names have different addresses (DESIGN §6.3).
+- **Names are part of the address.** Two declarations with identical bodies and different names have different addresses (DESIGN §6.3). This may change: vlean#97 considers taking names out of addresses, which would change every address.
 - **Theorems are addressed by name and statement only.** The proof term is left out, so two proofs of one statement share an address (README; DESIGN §6.3).
 - Definitions include their body. Opaque constants keep their value in the address. Members of an inductive block are addressed through the block (DESIGN §6.3).
 - Addressing is syntactic. Terms and universe levels are not normalised. Binder names and binder info are dropped (DESIGN §6.2).
-- Each declaration also has an **info digest** (its interface) and an **axiom set**: the sorted addresses of the axioms it depends on, transitively. The same statement can appear under two axiom sets, as two leaves with one address. The user picks the leaf whose axioms they accept (DESIGN §6.3–6.4).
-- A leaf commits to the triple of address, info digest and axiom-set digest, called the **core** (DESIGN §6.5).
+- Each declaration also has an **info digest** (its interface) and an **axiom set**: the sorted addresses of the axioms it depends on, transitively, including through a theorem's proof. The same statement can appear under two axiom sets, as two leaves with one address. The user picks the leaf whose axioms they accept (DESIGN §6.3–6.4).
+- A leaf commits to the **core**, a hash of address, info digest and axiom-set digest (DESIGN §6.5).
+
+**An address belongs to a build, not to a source text.** The same Lean source gives another address when anything underneath it is elaborated differently:
+
+- another **Mathlib revision**. The published Mathlib proof was made from a later Mathlib commit than the `v4.36.0` tag, and one declaration in the full export of the Riemann hypothesis statement, `ENNReal.exists_mem_Ico_zpow`, has another address there (vlean#90). Which commit was used is not stated;
+- another **Lean version**. VLean pins the addresses of 36 declarations that Lean's kernel treats specially. Lean 4.37.1 changes seven of them (leap-notes, `lean-versions.md`);
+- another **toolchain**. Leap and stock Lean, both at 4.36, give the same address to 99.87% of the declarations of Init and Std and to 99.73% of Mathlib's, not to all (leap-notes, `plan.md`).
 
 ## 3. Roots, publications and bases
 
 - Checked declarations are leaves of a Merkle tree of free shape. A proof has a **before root** and an **after root** and states: if every entry under the before root is valid, so is every entry under the after root (DESIGN §1, §7).
-- `E` is the root of the empty tree. A proof from `E` is unconditional. Any other before root is a set of assumptions.
+- `E` is the root of the empty tree: `4eb417df5e6350e323b8fc7a1cdbe1f76c4be3d866b5e0a153ca947f2382ad07` (gpu, "Initial tree"). A proof from `E` is unconditional. Any other before root is a set of assumptions.
 - Proofs compose by replacing a subtree, so a library proved by someone else can be built on without re-proving it (DESIGN §1).
 - A **publication** carries one proof, its two roots, and the after layout needed to derive openings. It may reference one **base**, a separately stored subtree, by that base's after root (DESIGN §7.6, §10.10).
-- A base is resolved by after root among explicit `--base` files first, then among sibling `.vlean` and `.vlist` files of the referring file. Candidates are checked by recomputing the root. A proof is never selected by filename or display name (DESIGN §10.10, "Layers and openings").
+- A base is resolved by after root among explicit `--base` files first, then among sibling `.vlean` and `.vlist` files of the referring file. Candidates are checked by recomputing the root, which reads the whole file. A proof is never selected by filename or display name (DESIGN §10.10, "Layers and openings").
 - **A root is not a canonical name for a set of declarations.** It depends on the layout: batch boundaries and order. The same declarations with the same boundaries give the same root (gpu, "Published examples").
 
 ## 4. The line format (wire version 1, hash version 6)
@@ -54,10 +65,13 @@ Publication (`.vlean`), claim (`.vclaim`) and declaration list (`.vlist`) share 
 - A **publication** is a header, then the tree in postorder (`set`, `leaf`, `empty`, `base`, `node`), then the proof. At most one `base`.
 - A **claim** is a header, one or more openings with their sets, then the proof. The proof bytes are the publication's. From `E`, a claim needs only this file and the verifier's embedded keys.
 - A **list** is trusted data with no proof.
-- The reader is strict: unknown versions, kinds, records or fields, unused or duplicate sets, non-canonical digests and trailing data are all rejected.
-- The display name "is a lookup hint" in their words and proves nothing about identity.
+- `decl` holds the two hash preimages of the leaf, for address and for info, and the reader recomputes both digests from them. A `path` is a list of steps, each a direction (0 or 1) and a sibling digest.
+- **JSON whitespace and field order are free**: digests commit to parsed values. Everything else is strict. Unknown versions, kinds, records or fields, unused or duplicate sets, non-canonical digests, blank lines, a byte order mark, CR before LF and trailing data are all rejected.
+- The display name "is a lookup hint" in their words and proves nothing about identity. One displayed name can stand for several exact names: `a.1` can mean three (vlean#93).
 
-What this means for us: leaves can be listed by reading a publication line by line, and a claim is plain text assembled from a header, sets, openings and a proof. S6 tests whether a claim we assemble is accepted by the stock verifier.
+**Claims are about to change (open PR).** vlean#93 makes claims format version 2: each opening gains the exact name, checked against the name digest in `decl`. A version 1 claim is then refused, with a hint to open it again from its publication. Publications and lists stay at version 1. The same PR makes `open` refuse a publication whose label names the wrong declaration, which it used to follow without a word.
+
+What this means for us: leaves can be listed by reading a publication line by line, and a claim is plain text assembled from a header, sets, openings and a proof. S6 tests whether a claim we assemble is accepted by the stock verifier. Anything we assemble must copy what `vlean open` wrote for that version, field for field.
 
 ## 5. The command line
 
@@ -65,26 +79,32 @@ From DESIGN §10.10 ("Command line"). All commands accept `--json`.
 
 | Command | Use to us |
 |---|---|
-| `vlean open PUB SELECTOR... -o CLAIM [--base FILE]...` | extract openings; a selector is a display name, `address=H` or `core=H`; several selectors give one claim with several openings |
-| `vlean verify CLAIM --address H... (--no-axioms \| --allow-axiom H... \| --allow-any-axioms)` | check a claim; the core of quoderat's `check` |
-| `vlean hash NAME (--export FILE \| --module MOD [--project DIR])` | compute an address from a statement |
-| `vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE]` | check a claim against a challenge statement and permitted axioms, in the shape of the Lean FRO's Comparator config |
-| `vlean inspect FILE [--depth N] [--full]` | print a publication's tree |
+| `vlean open PUB SELECTOR... -o CLAIM [--base FILE]...` | extract openings; a selector is a display name, `address=H` or `core=H`; several selectors give one claim with several openings; a name that matches more than one core in a layer is refused until the core is given |
+| `vlean verify CLAIM --address H... (--no-axioms \| --allow-axiom H... \| --allow-any-axioms) [--initial FILE] [--export FILE] [--base FILE]...` | check a claim; `--initial` is needed when the before root is not `E`; an inductive type, constructor or recursor also needs `--export` |
+| `vlean verify CLAIM --strict-publication PUB --export FILE …` | also audits the whole publication against the user's export; needs the before root to be `E` |
+| `vlean hash NAME (--export FILE \| --module MOD [--project DIR])` | compute an address from a statement; `--json` gives `kind`, `address`, `info`, `axioms` and `core`, the last two null when the proof is not in the export; `--module` runs `lake build` and the toolchain's `leanexport` in the project |
+| `vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE]` | builds the challenge module, derives the theorem's address and info and the permitted axioms' addresses from it, verifies the claim from `E` and enforces the axiom list on every opening; the config has the shape of the Lean FRO's Comparator; its `--json` output is the verdict only |
+| `vlean inspect FILE [--depth N] [--full] [--json] [--base FILE]...` | the tree: path, root digest, declaration count, height and first and last name of each node down to depth N; does not authenticate the proof |
 | `vlean prove`, `plan`, `aggregate`, `rearrange` | proving side; not used by quoderat |
 
 Exit codes: 0 success, 1 rejected input or failed check, 2 bad invocation. A failed verification prints only the rejected verdict on stdout and the reason on stderr.
 
+`vlean --version` exists, but the workspace version is `0.0.0` at `5be3cca` (their `Cargo.toml`), so it cannot name a build. S1 records what it prints.
+
+`comparator` and `hash --module` build the user's Lean project with the caller's privileges and no sandbox, as their text says. Building a Lean project runs its code (THREATS T16).
+
 ## 6. What "accepted" means
 
-The JSON success object has `result`, `conditional`, `before`, `after`, `initial` and `proven` (DESIGN §10.10).
+The JSON success object has `result`, `conditional`, `before`, `after`, `initial`, `assumed_axioms_missing_self` and `proven` (DESIGN §10.10, "What verification establishes").
 
 - `conditional` is true exactly when the before root differs from `E`.
+- **A conditional claim is not accepted on its own.** When the before root is not `E`, `verify` needs `--initial` naming a publication or list with that root, and rejects without it.
 - `initial.basis` is `empty` or `trusted`. With `trusted`, the listed entries were assumed, not proved.
 - `proven` lists each opening's address, info digest and actual axiom addresses, with a `premise` flag.
 
-**An unconditional acceptance is: exit 0, `result` accepted, `conditional` false, `initial.basis` empty, the expected address in `proven`, and its axioms within the allowed set.** Anything else must be reported as what it is.
+**An unconditional acceptance is: exit 0, `result` accepted, `conditional` false, `initial.basis` empty, `assumed_axioms_missing_self` empty, the expected address in `proven` with `premise` false, and its axioms within the allowed set.** Anything else must be reported as what it is.
 
-To check a theorem, in their words and ours (README; DESIGN §7.6): compute its address from your own export, check the axiom list, verify the path to the proven root, and check that the before root is `E`. The verifier does the last three. The first is the user's, and it is what ties the address to a statement.
+To check a theorem, in their words and ours (README; DESIGN §7.6): compute its address from your own export, check the axiom list, verify the path to the proven root, and check that the before root is `E`. The verifier does the last three. The first is the user's, and it is what ties the address to a statement. Their text adds that verification does not validate the meaning of addresses a publisher chose, and that for a claim about one interface the info digest should be compared as well as the address. `vlean comparator` does both comparisons itself.
 
 ## 7. The published examples
 
@@ -92,7 +112,7 @@ Produced on 26–27 December 2026 UTC at `f8deaed74`, with the key pins of their
 
 | | Mathlib | Riemann hypothesis |
 |---|---|---|
-| Declarations | 739,452 (Lean 4.36 Mathlib export, with Init and Std) | 38,906 new, on the Mathlib tree |
+| Declarations | 739,452 (Lean 4.36 Mathlib export, with Init and Std) | 38,906 new, on the Mathlib tree; 170,410 of the export's 209,316 were already there |
 | Recording through publication, one RTX PRO 6000 | 2,529.04 s | 1,492.11 s |
 | Publication file | `ex/mathlib/Mathlib.vlean.gz`, Git LFS, 142,295,658 bytes | `ex/riemann-hypothesis/riemannHypothesis.vlean.tar.gz`, 7,298,774 bytes |
 | Starts from | the empty tree | the Mathlib publication, as its base |
@@ -106,30 +126,55 @@ Identifiers, as read:
 - Address of `riemannHypothesis`: `3ce705e034b7e6c30f5148f80d350c7f2eecde4e1f9bc0570b772d183fb3891d`, with axioms `Classical.choice`, `Quot.sound`, `propext`
 - The three axiom addresses used in `ex/mathlib/README.md`: `060a036f61da9c9d1e07c555315561cf5d99b2a846b8d9f2670066a346c33bbc`, `194c418f2ddc888028cf4061091a7188025ab09736d184bb490a0b512f7427c8`, `76f1e97f01a1cc483784e2a96c6400c27505e1087211bd60446b46330b1e9bc4`. Which is which is not stated there; S1 finds out.
 
+**Read from the file** at `5be3cca`:
+
+- The claim `riemannHypothesis.vclaim` has SHA-256 `8313b829ed47024aeed228432bfbc2e58aae0002f7df0fdbe6bff27c106debb2`. Its before root is `E` and its after root is `51d792b50e7ea6965e4851446fc3a3353d0885122e46706f6a58ce9d27f3f020`, the root of the two publications joined, not Mathlib's.
+- It has four lines: a header of 226 bytes, one set of 230, one opening of 1,125 with a path of ten steps, and the proof of 445,313, which is base64 of about 334 KB. **The proof is 99.6% of the claim**, and it is the same for every claim opened from that publication. Leap's notes say the same from the other side: a claim is about 446 KB for the Riemann hypothesis and for a toy theorem alike.
+- The example project pins `leanprover/lean4:v4.36.0` and Mathlib at `v4.36.0`, which its manifest resolves to `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`.
+- The verifying keys the verifier embeds are `crates/vlean-join/src/verifying_keys.bin`: 1,100,830 bytes, SHA-256 `06617653cae39c22d6714e5bbeda75b37811c54cc6acead3c641b74635a5f476`. This is a candidate name for a verifier build (D6).
+
 Other figures (gpu): the two runs cost about $2.30 of GPU time; a CPU aggregation joining the two publications took 37.11 s; the CPU CLI accepted 17 Mathlib addresses under strict publication checking in 943.63 s. The README says both examples run on a CPU.
+
+Their figures for the verifier, not ours (vlean#90, merged before `5be3cca`): `vlean verify` on the Riemann hypothesis claim takes 0.02 s and 10 MB now that the keys are embedded, where it took 5.8 s and 725 MB. Hashing the statement takes 1.1 s. The statement's address depends on 4,535 declarations, an export of 11 MB without proofs, against 352 MB for the full export (leap-notes, `plan.md`).
 
 The Riemann hypothesis statement is Mathlib's `RiemannHypothesis` (`ex/riemann-hypothesis/Challenge.lean`), and the permitted axioms are the standard three (`comparator.json`). The proof is a compact formalisation of Levent Alpöge's, per that example's README.
 
 ## 8. What it assumes
 
-- The security target is 100 bits. The soundness argument is formalised in Lean and assumes ideal recursive knowledge extraction for the proof system, binding verification keys, and Poseidon2 as an ideal permutation (README, "Security").
+- The security target is 100 bits, with SWIRL's production settings. The soundness argument is formalised in Lean and assumes ideal recursive knowledge extraction for the proof system, binding verification keys, and Poseidon2 as an ideal permutation. Its main theorem bounds by q / 2^124 the chance that an adaptive prover, starting from the empty root, gets the verifier to accept a theorem whose statement and dependencies have no joint model in a fixed set-theoretic universe, where q counts permutation queries (README, "Security"). The blog adds its scope: one proof tree from the empty root, with any subset of the three standard axioms. The model of Lean terms is con-leche's.
 - By their own statement the bound does not cover concrete protocol errors, wire parsing, or the correspondence between the Rust and Lean encoders.
 - The user also trusts Lean's elaborator and `lean4export` for the exported statement (DESIGN §5.4).
-- The README describes early research code, written mostly by agents under close human supervision, with bugs and breaking changes to be expected.
-- No licence file and no `license` field in the Cargo manifests at `5be3cca`.
+- Gaps the authors track in the open: a batch can admit a second declaration under a name that an indirect dependency already uses, which Lean's kernel would refuse (vlean#16, a documented residual); the low-level opening API leaves the axiom policy to its caller (vlean#36); soundness under renaming is still to be proved (vlean#97).
+- **One tree, one kernel key.** The kernel key is fixed by the rules, the hashing specification and the pinned addresses of Lean's special declarations, which are Lean 4.36's. A tree cannot mix kernel keys (DESIGN §13 item 8, their decision 82), so each Lean version that changes a pinned declaration needs its own proof of Mathlib.
+- The README describes early research code, written mostly by agents under close human supervision, with bugs and breaking changes to be expected. The repository gained more than six thousand commits in its first six weeks.
+- No licence file and no `license` field in the Cargo manifests at `5be3cca`. vlean#99, opened on 2026-12-30 and not yet merged, would put VLean under the Apache License 2.0, the licence of Leap, Lean and con-leche.
 
 ## 9. What it leaves open
 
-- Where publications live. The blog's CI sketch commits statements and keeps the proof somewhere else. Today Mathlib's publication is a Git LFS object in their repository.
+- **Where publications live.** The blog's CI sketch commits statements and keeps the proof "in a separate place". Today Mathlib's publication is a Git LFS object in their repository. Leap's notes say in so many words that where users download vlean and Mathlib's proof is open, and list a place to get them among the things to do before Leap's VLean support lands (leap-notes, `succinct.md` and `plan.md`). Both are put into a cache folder by hand today.
 - Finding a base by its root when it is not already on disk.
-- Getting one theorem's claim without the whole publication.
+- Getting one theorem's claim without the whole publication. vlean#94 (open PR) gives each base a local index, the digests of its tree and the record of each name, kept as producer data under the file's SHA-256 in `~/.cache/vlean`: 86 MB for Mathlib, built in about 13 s by reading the whole file once.
+- Finding out whether a claim for an address already exists anywhere.
 - Checkers other than Lean's kernel.
 - What a committed digest means. Their design leaves that to the consumer (DESIGN §7.6).
 
-## 10. Not yet known (S1, S2)
+## 10. Where it is heading
 
-- The uncompressed size of `Mathlib.vlean`, its record counts, and the size of its proof record.
-- Time and memory for `vlean open` on one, ten and a thousand selectors.
-- How a built binary reports its embedded key pins, and so how we name a verifier build (D6).
+All of this is from open pull requests and branch notes read on 2026-12-31. Treat it as direction, not fact.
+
+- **Leap is the consumer.** Leap (`zksecurity/leap`, Apache-2.0) is a Lean toolchain written in Rust. The blog names native VLean support in Leap as a next step. On its branch `vlean-main` a theorem can take a claim in place of its proof, written `succinct theorem NAME : STATEMENT from "x.vclaim"`, with the path relative to the source file. The theorem then rests on one axiom, `VLean.sound`. Leap's kernel hashes the statement and asks a verifier, a separate process confined with seccomp and Landlock, whether the claim proves that hash. Stock Lean rejects such a theorem (leap#1656, leap#1657).
+- **Claims become dependencies.** `leap succinct prove` makes a claim for chosen theorems on the user's CPU, on top of the published Mathlib proof, and `leap succinct open` writes a claim again from what the project has proved. Claims are committed with the sources. A project's own proofs live in `.lake/succinct/`, and Mathlib's proof, its index and `vlean` itself in `~/.cache/leap/succinct/v4.36.0/` (leap-notes, `succinct.md`). vlean#92 lets new theorems be proved on top of a theorem that only a claim proves.
+- **The author's picture of a claim** is a proof with an opening that a server may hand to a light client for cheap verification (vlean#92, his comment of 2026-12-30).
+- **Lean versions.** Leap is already on Lean 4.37. Moving VLean there changes seven pinned addresses and one 64-byte commitment in the keys, and needs a new Mathlib proof, about 42 minutes on one rented GPU. Lean 4.38 changes kernel rules and the export format, which is more work. Their recommendation is a list of accepted keys in one verifier, and one library per Lean version (leap-notes, `lean-versions.md`).
+- **The branch `leap-succinct`** of VLean carries vlean#92, #93 and #94 together.
+
+What follows for quoderat: the gap it fills is one upstream names; a lookup by address becomes a build-time need once claims are dependencies; formats, keys and addresses will all change within weeks, so records must name their versions and VLean's bytes must stay opaque to us; and an address means little without the toolchain and library revision it came from.
+
+## 11. Not yet known (S1, S2)
+
+- The uncompressed size of `Mathlib.vlean`, its record counts, and how deep its leaves sit.
+- Time and memory for `vlean open` on one, ten and a thousand selectors, at `main` and with vlean#94.
+- Whether a built binary reports its key pins anywhere, and so how we name a verifier build (D6).
 - Build time and requirements for the CLI on an ordinary machine.
-- Whether a claim assembled outside `vlean open` is accepted (S6).
+- Whether a claim assembled outside `vlean open` is accepted, with padding, and with a path taken from `vlean inspect` (S6).
+- Which Mathlib commit the published proof was made from.

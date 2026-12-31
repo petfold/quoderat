@@ -2,9 +2,11 @@
 
 Status: proposal, 2026-12-31. This is the larger idea. quoderat v0 ([DESIGN.md](DESIGN.md)) is its first slice, and nothing in v0 depends on the rest being built. Origin: a discussion between Peter Földiák and Claude, 12 to 31 December 2026. Sources are in [REFERENCES.md](REFERENCES.md).
 
+Read the last section first. A survey made after this was written found that parts of the proposal already exist.
+
 ## The proposal
 
-**The problem.** A growing share of valuable knowledge can be checked by machine: formal proofs, solver certificates, reproducible builds, test results, succinct proofs. A deterministic checker either accepts a claim with its witness or does not, so truth needs no authority. Distribution still does. When a Lean proof of the Riemann hypothesis was released on 20 November 2026, it travelled as an archive of some 17 million lines, served in fourteen parts from its author's website with a SHA-256 to check. Within about a day volunteers had rebuilt it and replayed it through the kernel, one of them with an independently written kernel, and the Lean FRO and the Mathlib Initiative then vouched for the statement and the proof. That is a hash, redundant re-execution and an attestation of meaning, assembled by hand. Every later reader must repeat the check or trust a host.
+**The problem.** A growing share of valuable knowledge can be checked by machine: formal proofs, solver certificates, reproducible builds, test results, succinct proofs. A deterministic checker either accepts a claim with its witness or does not, so truth needs no authority. Distribution still does. When a Lean proof of the Riemann hypothesis was released on 20 November 2026, it travelled as an archive of some 17 million lines, served in fourteen parts from its author's website. Those who checked it published its SHA-256 among themselves. Within a day dozens of people had rebuilt it and reproduced the same export, which was then replayed through Lean's kernel and several independently written ones, and the Lean FRO and the Mathlib Initiative certified the statement and the proof. That is a hash, redundant re-execution and an attestation of meaning, assembled by hand. Every later reader must repeat the check or trust those who made it.
 
 **The store.** Checkers, statements and witnesses live on Swarm, all content-addressed. A checked fact is identified by its checker and its statement, so alternative witnesses meet at one entry. The only thing recorded is that this checker accepts this statement with this witness. Such facts are objective and only accumulate, so they merge by union and need no consensus. A consumer chooses how to rely on one: run the checker, accept a succinct proof that it ran, or rely on independent attesters. For Lean the succinct route now exists. VLean proves all of Mathlib in under an hour on one GPU, and a claim of a few hundred kilobytes verifies in milliseconds. What it lacks is a place for publications to live and be found by root, which is what content-addressed storage provides.
 
@@ -33,3 +35,20 @@ These points were worked out in the discussion and are recorded so they are not 
 4. In factbond, a plan document: rung 0 accepts any registered checker, and the claim kinds that no checker settles.
 
 None of this is scheduled. See ROADMAP.md, Phase 3.
+
+## What already exists (added 2026-12-31)
+
+A survey made the day this was written ([CONTEXT.md](CONTEXT.md)) changes how much of the proposal is new.
+
+- **The record of checked results exists, in hosted form.** Palomar, incubated by ICARM and the Lean FRO, has registered some 4,700 Lean results since August 2026. QED, a month old, keeps its attestations in a signed append-only log, lets independent witnesses repeat a run, and finds a statement by a hash of its content. Both are the "rely on independent attesters" route of this proposal, already built, for Lean.
+- **Identity by statement exists** four times over: VLean's addresses, Ix's, QED's statement hashes, and Yatima before them.
+- **The succinct route exists twice**: VLean and Ix.
+
+What is left of the proposal is narrower, and clearer for it:
+
+1. **Evidence that travels.** A registry's record says "we ran it". A succinct claim lets the reader check without running anything large and without trusting the registry. No registry carries such claims, and no succinct checker has a shared place for them. That is quoderat.
+2. **Storage that no one party must keep running.** Palomar preserves sources as forks under one account, and notes that Mathlib's build cache is a mutable store. Content-addressed storage answers both.
+3. **Money for what no checker decides**: meaning, and the soundness of a checker. Neither registry prices these. Palomar uses a language model's review for the first, and the Lean community answers the second with several independent kernels. A bond is a third answer, and remains factbond's to explore.
+
+So the general store of this proposal should not be built as a rival registry. Its first step is to give the registries something to point at.
+
