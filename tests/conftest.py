@@ -5,11 +5,13 @@ format (docs/VLEAN.md §4) with made-up digests. None of them is a VLean artefac
 (D4), and none would pass the real verifier: the tests put a stand-in in its place.
 """
 
+import http.server
 import json
 import os
 import pathlib
 import stat
 import sys
+import threading
 
 import pytest
 
@@ -159,3 +161,51 @@ def opened_bytes(addresses, before=EMPTY_ROOT, after=ROOT) -> bytes:
     """What `vlean open` would write for several addresses: one claim with an opening for each."""
     return (wire.dumps(header("claim", before, after)) + wire.dumps({"k": "set", "id": 0, "axioms": STANDARD})
             + b"".join(wire.dumps(opening(a)) for a in addresses) + PROOF)
+
+
+class Node:
+    """A stand-in for a Bee node on the loopback. `body` maps a path to the bytes it answers with."""
+
+    def __init__(self, body):
+        self.seen = []
+        node = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):      # noqa: N802
+                node.seen.append((self.path, dict(self.headers)))
+                data = body(self.path)
+                if data is None:
+                    self.send_error(404)
+                    return
+                rng = self.headers.get("Range")
+                if rng:
+                    first, last = rng.split("=")[1].split("-")
+                    data = data[int(first):int(last) + 1 if last else None]
+                self.send_response(206 if rng else 200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def node():
+    nodes = []
+
+    def make(body):
+        nodes.append(Node(body))
+        return nodes[-1]
+
+    yield make
+    for n in nodes:
+        n.close()

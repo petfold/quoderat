@@ -1,8 +1,5 @@
 """swarm.py: bytes by reference, checked against their record. Loopback only."""
 
-import http.server
-import threading
-
 import pytest
 import swarmfs
 
@@ -67,54 +64,6 @@ def test_the_cache_is_checked_like_any_other_source(tmp_path):
     assert fetch(blobs, rec, "x", cache)[0] == DATA
     with pytest.raises(FetchError):
         fetch(blobs, dict(rec, sha256="00" * 32), "x", cache)
-
-
-class Node:
-    """A stand-in for a Bee node on the loopback. `body` maps a path to the bytes it answers with."""
-
-    def __init__(self, body):
-        self.seen = []
-        node = self
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):      # noqa: N802
-                node.seen.append((self.path, dict(self.headers)))
-                data = body(self.path)
-                if data is None:
-                    self.send_error(404)
-                    return
-                rng = self.headers.get("Range")
-                if rng:
-                    first, last = rng.split("=")[1].split("-")
-                    data = data[int(first):int(last) + 1 if last else None]
-                self.send_response(206 if rng else 200)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            def log_message(self, *a):
-                pass
-
-        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_port}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
-
-
-@pytest.fixture
-def node():
-    nodes = []
-
-    def make(body):
-        nodes.append(Node(body))
-        return nodes[-1]
-
-    yield make
-    for n in nodes:
-        n.close()
 
 
 def test_bee_blobs_whole_and_by_range(node):

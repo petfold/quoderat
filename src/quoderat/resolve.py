@@ -225,8 +225,10 @@ class Resolver:
             raise Usage("with --claim, give address=H or a statement: a name alone is looked up in an index")
         try:
             hits, notes = self.index.named(sel)
-            if not hits and self.index.refresh():
+            unread = bool(notes)                  # a listing could not be read: the search was not complete
+            if not hits and not unread and self._newer(notes):
                 hits, notes = self.index.named(sel)
+                unread = bool(notes)
         except IndexProblem as e:
             raise NoResult(str(e)) from None
         said_by = "the index"
@@ -238,13 +240,22 @@ class Resolver:
         if not addresses:
             looked = len(self._cached())
             also = f", and no declaration of that name is in the {looked} publication{'' if looked == 1 else 's'} in your cache" if looked else ""
-            raise NoResult(*notes, f"the index names no claim for a declaration called {sel}{also}", *self._not_pulled(),
-                           "a miss is not a verdict on any statement")
+            first = (f"no claim was found for a declaration called {sel}, and part of the index could not be read" if unread
+                     else f"the index names no claim for a declaration called {sel}")
+            raise NoResult(*notes, first + also, *self._not_pulled(), "a miss is not a verdict on any statement")
         if len(addresses) > 1:
             listed = [f"{address}   in the publication with root {root}" for address, _, root, _ in sorted(hits, key=lambda h: h[:3])]
             raise NoResult(f"{said_by} has {len(addresses)} declarations named {sel}; choose one by address=H:", *listed)
         return Located(addresses[0], "index",
                        f"none: {said_by} gave this address for the name {sel}; not checked against a statement", sel)
+
+    def _newer(self, notes: list) -> bool:
+        """On a miss, ask the feed once for a newer index. A feed that cannot be asked is a note, not a failure."""
+        try:
+            return self.index.refresh()
+        except IndexProblem as e:
+            notes.append(f"the feed could not be asked for a newer index: {e}")
+            return False
 
     def _cached(self) -> list:
         """(root, record) of each publication the index lists that is in the local cache and starts from the empty tree (D14)."""
@@ -332,8 +343,10 @@ class Resolver:
         local = self.vlean.identity()
         try:
             candidates, notes = self.index.claims_for(loc.address)
-            if not candidates and self.index.refresh():
+            unread = bool(notes)                  # a table could not be read: the search was not complete
+            if not candidates and not unread and self._newer(notes):
                 candidates, notes = self.index.claims_for(loc.address)
+                unread = bool(notes)
         except IndexProblem as e:
             raise NoResult(str(e)) from None
         other_keys = []
@@ -364,7 +377,7 @@ class Resolver:
                            f"this verifier has keys {local.keys}" + (f"; build vlean at commit {commits[0]} to check it" if commits else ""))
         if candidates:
             raise NoResult(*notes, f"no usable claim for {loc.address} among the {len(candidates)} the index names")
-        raise NoResult(*notes, *self._miss(loc, req))
+        raise NoResult(*notes, *self._miss(loc, req, unread))
 
     def _open_cached(self, loc: Located, local: Verifier, notes: list) -> Found | None:
         """A claim opened by `vlean open` from a publication in the local cache (DESIGN §6, step 4), or None.
@@ -404,11 +417,17 @@ class Resolver:
             return Found(data, None, f"opened on this machine from the cached publication {root}", keys)
         return None
 
-    def _miss(self, loc: Located, req: Request) -> list:
-        """The report of a miss (THREATS T15): what was not found, and where the name is published, if anywhere."""
+    def _miss(self, loc: Located, req: Request, unread: bool = False) -> list:
+        """The report of a miss (THREATS T15): what was not found, and where the name is published, if anywhere.
+
+        With `unread`, part of the index could not be read, and the report says so in place of "not in the index".
+        """
         if loc.provenance != "computed":
-            return [f"no claim for {loc.address} in the index", *self._not_pulled(), "a miss is not a verdict on any statement"]
-        lines = [f"no claim for {loc.address}, the address your build gives {loc.name}"]
+            first = (f"no claim for {loc.address} was found, and part of the index could not be read" if unread
+                     else f"no claim for {loc.address} in the index")
+            return [first, *self._not_pulled(), "a miss is not a verdict on any statement"]
+        lines = [f"no claim for {loc.address}, the address your build gives {loc.name}"
+                 + (", was found, and part of the index could not be read" if unread else "")]
         try:
             elsewhere = [(a, pub) for a, _, _, pub in self.index.named(loc.name)[0] if a != loc.address]
         except IndexProblem:
