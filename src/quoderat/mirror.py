@@ -376,8 +376,11 @@ def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: st
 
 def hidden(text: str, secrets: dict) -> str:
     """A message from a library or a node, with the feed's key and the batch's id taken out: neither is printed (CLAUDE.md)."""
+    forms = {}
     for secret, word in secrets.items():
-        for form in {secret, secret.strip(), secret.lower(), secret.strip().lower(), secret.strip().lower().removeprefix("0x")}:
+        for form in (secret, secret.strip(), secret.lower(), secret.strip().lower(), secret.strip().lower().removeprefix("0x")):
             if len(form) >= 16:
-                text = text.replace(form, word).replace(form.upper(), word)
+                forms[form] = forms[form.upper()] = word
+    for form in sorted(forms, key=lambda f: (-len(f), f)):      # the longest first, or the 0x before a key would be left standing
+        text = text.replace(form, forms[form])
     return text
