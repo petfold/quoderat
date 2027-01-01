@@ -99,7 +99,7 @@ def test_claims_are_made_checked_and_recorded(setup, tmp_path, fake):
     fake.on("open", write=str(opened), stdout={"result": "ok"})
     fake.on("verify", {"address": A1}, stdout=accepted(A1))
     fake.on("verify", {"address": A2}, exit=1, stdout={"result": "rejected"}, stderr="error: requested inductive member address requires --export")
-    made = mirror.add_claims(writer, vlean, pub, ["Nat.add_comm", "Real.π_pos", "No.such", "Twice", "Nat.add_comm"], Axioms.standard(),
+    made = mirror.add_claims(writer, vlean, verifier, pub, ["Nat.add_comm", "Real.π_pos", "No.such", "Twice", "Nat.add_comm"], Axioms.standard(),
                              bases=["Base.vlean"])
     writer.commit("claims")
     assert made.root == ROOT and made.missing == ["No.such"] and made.ambiguous == ["Twice"]
@@ -120,16 +120,16 @@ def test_claims_are_made_checked_and_recorded(setup, tmp_path, fake):
 def test_claims_only_from_the_empty_tree_and_a_recorded_publication(setup, tmp_path, fake):
     vlean, writer, verifier, pub, _ = setup
     with pytest.raises(MirrorProblem, match="add it first"):
-        mirror.add_claims(writer, vlean, pub, ["Nat.add_comm"], Axioms.standard())
+        mirror.add_claims(writer, vlean, verifier, pub, ["Nat.add_comm"], Axioms.standard())
     upper = tmp_path / "Upper.vlean.txt"
     upper.write_bytes(publication_bytes([("Top", A3)], before=ROOT, after=OTHER_ROOT))
     with pytest.raises(MirrorProblem, match="conditional"):
-        mirror.add_claims(writer, vlean, upper, ["Top"], Axioms.standard())
+        mirror.add_claims(writer, vlean, verifier, upper, ["Top"], Axioms.standard())
     mirror.add_publication(writer, verifier, pub)
     fake.on("open", exit=1, stdout="", stderr="error: unknown address")
     with pytest.raises(MirrorProblem, match="vlean open did not write a claim"):
-        mirror.add_claims(writer, vlean, pub, ["Nat.add_comm"], Axioms.standard())
-    assert mirror.add_claims(writer, vlean, pub, ["No.such"], Axioms.standard()).stored == []
+        mirror.add_claims(writer, vlean, verifier, pub, ["Nat.add_comm"], Axioms.standard())
+    assert mirror.add_claims(writer, vlean, verifier, pub, ["No.such"], Axioms.standard()).stored == []
 
 
 def test_a_claim_file_is_recorded_byte_for_byte(setup, tmp_path, fake):
@@ -172,7 +172,7 @@ def built(setup, tmp_path, fake):
     opened = tmp_path / "opened.canned"
     opened.write_bytes(opened_bytes([A1, A2]))
     fake.on("open", write=str(opened)).on("verify", {"address": A1}, stdout=accepted(A1)).on("verify", {"address": A2}, stdout=accepted(A2))
-    mirror.add_claims(writer, vlean, pub, ["Nat.add_comm", "Real.π_pos"], Axioms.standard())
+    mirror.add_claims(writer, vlean, verifier, pub, ["Nat.add_comm", "Real.π_pos"], Axioms.standard())
     writer.commit("built")
     return open_index(str(tmp_path / "idx"))
 

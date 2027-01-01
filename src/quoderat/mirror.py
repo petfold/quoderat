@@ -21,7 +21,7 @@ import tempfile
 from dataclasses import dataclass, field
 
 from . import swarm, wire
-from .index import TOPIC, IndexWriter, claims_rows
+from .index import TOPIC, IndexWriter, claims_rows, shaped_publication
 from .resolve import Axioms
 from .vlean import EMPTY_ROOT, Verifier, Vlean
 
@@ -34,14 +34,34 @@ def today() -> str:
     return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
-def name_verifier(vlean: Vlean, keys_file=None, commit: str | None = None) -> Verifier:
-    """The verifier every record written here names: the SHA-256 of its keys file and a commit that carries it (D6)."""
+def name_verifier(vlean: Vlean, keys_file=None, commit: str | None = None, keys_only: bool = False) -> Verifier:
+    """The verifier every record written here names: the SHA-256 of its keys file and a commit that carries it (D6).
+
+    `keys_only` is for a run that files claims under a record that exists: it needs the keys, to see that they
+    are the record's, and writes no commit.
+    """
     local = vlean.identity()
     keys = hashlib.sha256(pathlib.Path(keys_file).read_bytes()).hexdigest() if keys_file else local.keys
-    commit = commit or local.commit
-    if not keys or not commit:
-        raise MirrorProblem("the verifier has no name: run a vlean built inside its checkout, or pass --keys-file and --commit")
+    commit = (commit or local.commit or "").strip().lower()
+    if not keys or not (commit or keys_only):
+        raise MirrorProblem("the verifier has no name: run a vlean built inside its checkout, or pass --keys-file"
+                            + ("" if keys_only else " and --commit"))
+    if len(commit) > 64 or any(c not in "0123456789abcdef" for c in commit):
+        raise MirrorProblem("--commit is a commit's id in hexadecimal: a tag or a branch does not say which source, and a reader would drop it")
     return Verifier(local.binary, keys, commit, "given" if keys_file else local.source)
+
+
+def same_keys(writer: IndexWriter, root: str, verifier: Verifier) -> None:
+    """A claim is filed under its publication's record, which names one set of keys: those of the verifier that checked it (D6).
+
+    A claim made under other keys and filed here would be rejected by every reader whose verifier has the
+    recorded keys, and the probe would tell that reader that the keys match: a `rejected` for a claim that is
+    only misfiled.
+    """
+    recorded = (writer.publication(root) or {}).get("keys")
+    if recorded != verifier.keys:
+        raise MirrorProblem(f"the publication with root {root} is recorded under the verifier keys {recorded}, and the verifier "
+                            f"here has {verifier.keys}: a claim this one accepts does not belong in that record")
 
 
 def _digest(path) -> tuple:
@@ -85,8 +105,14 @@ def add_publication(writer: IndexWriter, verifier: Verifier, path, *, url: str |
     root = pub.header.get("after")
     if not swarm.is_hex64(root):
         raise MirrorProblem(f"{path}: the header has no after root")
+    old = writer.publication(root)
+    if old and old["keys"] != verifier.keys and any(rec.get("rows") for rec in old["tables"].values()):
+        raise MirrorProblem(f"the publication with root {root} is recorded under the verifier keys {old['keys']} and has claims "
+                            f"that were checked under them. The verifier here has {verifier.keys}: its claims need an index of their own")
     sources = []
     if url:
+        if not url.startswith("https://"):
+            raise MirrorProblem(f"--url {url}: a reader fetches only https addresses on an index's word")
         packed = pathlib.Path(packed) if packed else path
         name = packed.name
         encoding = "tar+gzip" if name.endswith((".tar.gz", ".tgz")) else "gzip" if name.endswith(".gz") else "identity"
@@ -103,6 +129,15 @@ def add_publication(writer: IndexWriter, verifier: Verifier, path, *, url: str |
         "plain": {"bytes": pub.bytes, "sha256": pub.sha256},
         "sources": sources, "origin": origin or {}, "added": today(),
     }
+    # The writer writes nothing that its own reader would drop (PROTOCOL §3), and says so now and not to a reader later.
+    taken = shaped_publication(record)
+    for part, option in (("sources", "--url"), ("origin", "--origin")):
+        if taken[part] != record[part]:
+            raise MirrorProblem(f"a reader would not take what {option} gives as it stands: {record[part]!r} would be read as {taken[part]!r}")
+    if old:      # what an earlier run recorded is kept: its sources, unless this one names the same address, and its origin
+        record["sources"] = [s for s in old["sources"] if s.get("url") != url] + sources
+        record["origin"] = {**old["origin"], **record["origin"]}
+        record["added"] = old["added"] or record["added"]
     writer.put_keys(verifier.keys, verifier.commit, lean)
     writer.put_publication(root, record)
     return root, record
@@ -119,7 +154,7 @@ class Made:
     ambiguous: list = field(default_factory=list)        # names with more than one address in the publication
 
 
-def add_claims(writer: IndexWriter, vlean: Vlean, publication, names, axioms: Axioms, bases=()) -> Made:
+def add_claims(writer: IndexWriter, vlean: Vlean, verifier: Verifier, publication, names, axioms: Axioms, bases=()) -> Made:
     """Make a padded claim for each named declaration of a publication, check each, and record those accepted.
 
     `vlean open` writes one claim with an opening for every address; it is split into one claim per opening,
@@ -133,8 +168,9 @@ def add_claims(writer: IndexWriter, vlean: Vlean, publication, names, axioms: Ax
         raise MirrorProblem("this publication does not start from the empty tree: claims from it would be conditional (D14)")
     if writer.publication(root) is None:
         raise MirrorProblem(f"no record for the publication with root {root}: add it first with `quoderat mirror pub`")
+    same_keys(writer, root, verifier)
     made = Made(root)
-    wanted = {}
+    wanted = {}                     # address -> every name asked for that stands for it
     for name in names:
         addresses = sorted(set(pub.found.get(name, [])))
         if not addresses:
@@ -142,7 +178,7 @@ def add_claims(writer: IndexWriter, vlean: Vlean, publication, names, axioms: Ax
         elif len(addresses) > 1:
             made.ambiguous.append(name)
         else:
-            wanted[addresses[0]] = name
+            wanted.setdefault(addresses[0], []).append(name)
     if not wanted:
         return made
     with tempfile.TemporaryDirectory(prefix="quoderat-") as scratch:
@@ -154,19 +190,22 @@ def add_claims(writer: IndexWriter, vlean: Vlean, publication, names, axioms: Ax
         claims = wire.split_claim(out.read_bytes())
         accepted = {}
         one = tmp / "one.vclaim"
-        for address, name in wanted.items():
+        for address, called in wanted.items():
+            name = ", ".join(called)
             data = claims.get(address)
             if data is None:
                 made.refused.append((name, address, "vlean open wrote no opening for it"))
                 continue
             one.write_bytes(data)
             v = vlean.verify(one, address, axioms.addresses)
-            if v.unconditional_for(address, axioms.addresses):
-                accepted[address] = (data, name)
-            else:
+            if not v.unconditional_for(address, axioms.addresses):
                 made.refused.append((name, address, v.shortfall(address, axioms.addresses) if v.accepted else v.reason))
+            elif v.after != root:
+                made.refused.append((name, address, f"the verifier names the after root {v.after}, and the publication's header {root}"))
+            else:
+                accepted[address] = (data, called)
     recs = writer.add_claims(root, accepted)
-    made.stored = [(name, address, recs[address]) for address, (_, name) in accepted.items()]
+    made.stored = [(", ".join(called), address, recs[address]) for address, (_, called) in accepted.items()]
     return made
 
 
@@ -186,10 +225,13 @@ def add_claim_file(writer: IndexWriter, vlean: Vlean, verifier: Verifier, path, 
     address, root = claim.openings[0]["address"], claim.after
     if writer.publication(root) is None:
         raise MirrorProblem(f"no record for the publication with root {root}: add it first with `quoderat mirror pub`")
+    same_keys(writer, root, verifier)
     v = vlean.verify(path, address, axioms.addresses)
     if not v.unconditional_for(address, axioms.addresses):
         raise MirrorProblem(f"the verifier did not accept {path} unconditionally: "
                             + (v.shortfall(address, axioms.addresses) if v.accepted else v.reason))
+    if v.after != root:
+        raise MirrorProblem(f"the verifier names the after root {v.after} for {path}, and the file's header {root}: it is not recorded")
     rec = writer.add_claims(root, {address: (data, name)})[address]
     if probe:
         writer.set_probe(verifier.keys, address, rec)
@@ -281,25 +323,52 @@ def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: st
     key = signer.lower().removeprefix("0x")
     if len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
         raise MirrorProblem("the feed's key is not 32 bytes in hex")
-    sent = 0
+    sent, stage, secrets, owner = 0, "the files", {signer: "<the key>", key: "<the key>", batch: "<the batch>"}, None
+    secrets.pop("auto", None)
     try:
         bee = BeeBytesStore(url, batch)
+        secrets[str(bee.batch)] = "<the batch>"
         pointer = SwarmFeedPointer(url, topic, signer=key, postage_batch_id=bee.batch)
         owner = pointer.owner
         for ref, (what, size) in plan.objects.items():
-            got = swarm.upload(index.blobs.read(ref, cap=size), url, bee.batch)
+            data = index.blobs.read(ref, cap=size)
+            if len(data) != size or swarm.split(data)[0] != ref:       # before it is sent: postage is spent on what was counted
+                raise MirrorProblem(f"{what} {ref} is not the file that was counted: it changed on disk, and was not sent")
+            got = swarm.upload(data, url, bee.batch)
             if got != ref:
                 raise MirrorProblem(f"{what} went up as {got}, not {ref}")
             sent += 1
         say(f"uploaded {len(plan.objects)} objects")
-        store = index.records.blobs
-        for ref, _ in plan.head:
-            got = bee.put(store.get(ref))
+        stage, store = "the head", index.records.blobs
+        for ref, size in plan.head:
+            data = store.get(ref)
+            if len(data) != size or (size <= wire.CHUNK and swarm.split(data)[0] != ref):
+                raise MirrorProblem(f"a blob of the head, {ref}, is not the one that was counted: it changed on disk, and was not sent")
+            got = bee.put(data)
             if got != ref:
                 raise MirrorProblem(f"a blob of the head went up as {got}, not {ref}")
+        stage = "the feed"
         pointer.set(plan.root)
     except Exception as e:
-        why = str(e).replace(signer, "<the key>").replace(key, "<the key>")
-        raise MirrorProblem(f"the push stopped after {sent} of {len(plan.objects)} files, and the feed was not moved: {why}") from None
+        why = hidden(str(e), secrets)
+        if stage != "the feed":
+            raise MirrorProblem(f"the push stopped at {stage}, after {sent} of {len(plan.objects)} files, and the feed was not moved: {why}") from None
+        # The update was sent. A node can store it and still answer with an error, so "not moved" would be a guess.
+        try:
+            now = SwarmFeedPointer(url, topic, owner=owner).get()
+            seen = f"the feed gives {now}" + (", which is the new head" if now == plan.root else ", which is not the new head")
+        except Exception as again:
+            seen = f"the feed could not be read back ({type(again).__name__})"
+        raise MirrorProblem(f"every file and the head went up, and the node answered the feed's update with an error: {why}. "
+                            f"Whether the feed moved is not known from that answer. Asked through the same node, {seen}. "
+                            "Pushing again sends the update again") from None
     say(f"head {plan.root} published")
     return owner
+
+
+def hidden(text: str, secrets: dict) -> str:
+    """A message from a library or a node, with the feed's key and the batch's id taken out: neither is printed (CLAUDE.md)."""
+    for secret, word in secrets.items():
+        if secret:
+            text = text.replace(secret, word).replace(secret.lower(), word)
+    return text

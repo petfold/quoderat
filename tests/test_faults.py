@@ -7,7 +7,10 @@ each case below ending that way; now each ends with status 2 and says what happe
 
 import json
 import os
+import signal
 import socketserver
+import subprocess
+import sys
 import threading
 import time
 
@@ -392,7 +395,7 @@ class Terminal:
 
 def test_a_long_line_is_broken_here_and_continued_with_an_indent(monkeypatch):
     """A terminal wraps a long line at its width. Quoted text padded out to that width would then begin a row (T18)."""
-    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda *a: os.terminal_size((80, 24)))
+    monkeypatch.delenv("COLUMNS", raising=False)                                     # a stream with no terminal to ask is taken as 80 wide
     forged = f"accepted     {A2}"
 
     def at_the_width(start, fill, end=""):
@@ -423,6 +426,81 @@ def test_a_long_line_is_broken_here_and_continued_with_an_indent(monkeypatch):
     out = Terminal()
     cli.say("vlean verify " + "x" * 200, file=out, whole=True)
     assert out.text == "vlean verify " + "x" * 200 + "\n"                             # a command to copy is left in one piece
+
+
+def test_a_value_of_64_digits_is_never_cut():
+    """An address or a reference in two pieces cannot be copied. On an 80-column terminal the first version cut every claim's reference."""
+    line = f"claim        bzz://{A1}   12,143 bytes   sha256 {A2}   (stored claim, fetched from the directory /tmp/x/objects)"
+    for width in (99, 79, 60, 30):
+        rows = cli.broken(line, width)
+        assert [r for r in rows if f"bzz://{A1}" in r] and [r for r in rows if A2 in r], width       # each value is whole in one row
+        assert all(r.startswith(" ") for r in rows[1:])                                               # and no later row starts in the first column
+        assert " ".join(" ".join(rows).split()) == " ".join(line.split())
+    assert cli.broken(line, 79)[:2] == ["claim", " " * 9 + f"bzz://{A1}"]                 # moved left as far as it needs, and it fits
+    hint = f"{PAD}`quoderat check address={A1}` reports on the claim by its address alone"
+    assert [r for r in cli.broken(hint, 79) if f"address={A1}`" in r]
+    assert all(len(r) <= 79 for r in cli.broken(PAD + "x" * 70 + f" accepted{A1}", 79))    # text that only looks like a value is cut as before
+    assert cli.broken(f"{A1} Nat.add_comm", 30) == [A1, PAD + "Nat.add_comm"]
+
+
+def test_the_width_is_that_of_the_terminal_the_stream_writes_to(monkeypatch):
+    """Standard output may be a file while the errors go to a terminal: the width is asked of the stream that is written to."""
+    import fcntl
+    import pty
+    import struct
+    import termios
+    master, slave = pty.openpty()
+    try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 50, 0, 0))
+        with os.fdopen(os.dup(slave), "w") as stream:
+            monkeypatch.delenv("COLUMNS", raising=False)
+            assert cli.terminal_columns(stream) == 50
+            monkeypatch.setenv("COLUMNS", "200")              # the environment can narrow it and cannot widen it
+            assert cli.terminal_columns(stream) == 50
+            monkeypatch.setenv("COLUMNS", "30")
+            assert cli.terminal_columns(stream) == 30
+            monkeypatch.delenv("COLUMNS")
+            rows = cli.rows("quoderat: the index has schema " + "word " * 40 + f"accepted     {A1}", stream).split("\n")
+            assert max(len(r) for r in rows if A1 not in r) <= 49 and not [r for r in rows if r.startswith("accepted")]
+    finally:
+        os.close(master)
+        os.close(slave)
+    assert cli.terminal_columns(Terminal(tty=False)) is None and cli.terminal_columns(Terminal()) == 80
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="needs /dev/full")
+def test_output_that_cannot_be_written_does_not_change_what_a_status_means(built):
+    """The interpreter ends with 120 when it cannot flush a stream, which is none of this program's statuses (PROTOCOL §8)."""
+    built.verifies(stdout=accepted(A1))
+    command = [sys.executable, "-c", "import sys; from quoderat.cli import main; sys.exit(main(sys.argv[1:]))",
+               "check", f"address={A1}", "--standard-axioms", *built.common]
+
+    def status(extra=(), out=None, err=None):
+        with open("/dev/full", "w") as full:
+            done = subprocess.run([*command, *extra], env=dict(os.environ), stdout=full if out else subprocess.PIPE,
+                                  stderr=full if err else subprocess.PIPE, timeout=60)
+        return done.returncode, done.stdout or b"", done.stderr or b""
+
+    code, out, _ = status()
+    assert code == 0 and out.startswith(b"accepted")
+    code, _, err = status(out="full")
+    assert code == 2 and b"could not be written" in err                 # a report that did not arrive is no report
+    code, out, _ = status(["-v", "--show-command"], err="full")
+    assert code == 0 and out.startswith(b"accepted")                    # the notes are lost, and the report is not
+    assert status(["-v"], out="full", err="full")[0] == 2
+    built.fake.rules["verify"].clear()
+    built.fake.on("verify", {"address": A3, "any_axioms": True}, stdout=accepted(A3))
+    built.verifies(stdout=accepted(A1), sleep=0.5)                      # the reader of the pipe has gone before the report is written
+    piped = subprocess.run(["bash", "-c", '"$@" | true; echo "${PIPESTATUS[0]}"', "bash", *command], env=dict(os.environ),
+                           capture_output=True, timeout=60)
+    assert piped.stdout.strip() == b"2" and piped.stderr == b""          # no report arrived, and nobody is there to be told
+    names = [sys.executable, "-c", "import sys; from quoderat.cli import main; sys.exit(main(sys.argv[1:]))", "index", "names", *built.common]
+    piped = subprocess.run(["bash", "-c", '"$@" | head -c 1 >/dev/null; echo "${PIPESTATUS[0]}"', "bash", *names], env=dict(os.environ),
+                           capture_output=True, timeout=60)
+    assert piped.stdout.strip() in (b"0", b"2") and piped.stderr == b""  # a listing cut short by its reader is no fault to describe
+    for closed in (">&-", "2>&-", ">&- 2>&-"):                          # streams the caller closed are the caller's choice, as /dev/null is
+        done = subprocess.run(["sh", "-c", f'exec "$@" {closed}', "sh", *command, "-v"], env=dict(os.environ), capture_output=True, timeout=60)
+        assert done.returncode == 0, closed
 
 
 # ---------------------------------------------------------------- a run that does not finish
@@ -469,6 +547,29 @@ def test_an_interrupt_ends_everything_the_run_started(built, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         Vlean(str(built.fake.binary), timeout=60).run(["hash", "x"])
     child = int((built.fake.dir / "child.pid").read_text())
+    until = time.monotonic() + 5
+    while not gone(child) and time.monotonic() < until:
+        time.sleep(0.05)
+    assert gone(child)
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGQUIT])
+def test_a_command_that_is_told_to_end_ends_the_build_too(built, tmp_path, signum):
+    """The verifier has a session of its own, so a signal to the command does not reach what the verifier started."""
+    built.fake.on("hash", spawn=120, sleep=120, stdout={})
+    command = [sys.executable, "-c", "import sys; from quoderat.cli import main; sys.exit(main(sys.argv[1:]))",
+               "check", NAME, "--module", "Challenge", "--project", str(tmp_path), "--standard-axioms", *built.common]
+    p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ))
+    try:
+        until = time.monotonic() + 20
+        while not (built.fake.dir / "child.pid").exists() and time.monotonic() < until:
+            time.sleep(0.05)
+        child = int((built.fake.dir / "child.pid").read_text())
+        p.send_signal(signum)
+        out, err = p.communicate(timeout=20)
+    finally:
+        p.kill()
+    assert p.returncode == 128 + signum and out == b"" and b"stopped before it had an answer" in err and b"Traceback" not in err
     until = time.monotonic() + 5
     while not gone(child) and time.monotonic() < until:
         time.sleep(0.05)

@@ -176,3 +176,71 @@ def test_a_node_cannot_move_the_feed(made, bee, capsys):
 
     node.socs[address] = chunk                                       # as the owner signed it
     assert open_index(f"{owner}:{TOPIC}", url=node.url, refresh=True).root == plan.root
+
+
+# ---------------------------------------------------------------- what a second review found (results §10)
+
+def test_the_batch_is_the_one_the_environment_names_and_its_id_is_not_printed(made, bee, capsys, monkeypatch):
+    where, _ = made
+    node = bee()
+    push = ["mirror", "push", "--index", where, "--bee", node.url, "--topic", TOPIC]
+    other = "6b" * 32
+    monkeypatch.setenv("QUODERAT_SIGNER", KEY)
+    monkeypatch.setenv("QUODERAT_BATCH", other)
+    for more in ([], ["-v"]):
+        assert main([*push, "--upload", *more]) == 2        # the node has no such batch, and nothing goes up under another
+        out, err = capsys.readouterr()
+        assert node.posts == [] and other not in out + err and "<the batch>" in err
+    monkeypatch.setenv("QUODERAT_BATCH", node.BATCH)
+    assert main([*push, "--upload"]) == 0
+    out, err = capsys.readouterr()
+    assert node.BATCH not in out + err and {p["batch"] for p in node.posts} == {node.BATCH}
+    monkeypatch.setenv("QUODERAT_BATCH", other)             # --batch is the more particular word
+    assert main([*push, "--upload", "--batch", node.BATCH]) == 0
+    capsys.readouterr()
+
+
+def test_a_message_that_carries_the_batch_or_the_key_is_shown_without_them(made, bee, monkeypatch):
+    where, _ = made
+    index = open_index(where)
+    plan = mirror.plan_push(index)
+    node = bee()
+
+    def refuse(data, url, batch):
+        raise RuntimeError(f"the node did not accept postage batch {batch}. Check it with GET /stamps/{batch}; signed with {KEY}")
+    monkeypatch.setattr(mirror.swarm, "upload", refuse)
+    with pytest.raises(MirrorProblem, match="the feed was not moved") as stopped:
+        mirror.push(index, plan, node.url, KEY, TOPIC, say=lambda line: None)
+    text = str(stopped.value)
+    assert node.BATCH not in text and KEY not in text and "<the batch>" in text and "<the key>" in text
+
+
+def test_a_file_that_changed_after_the_count_is_not_sent(made, bee):
+    """Postage is spent on what was counted. The first version sent the changed bytes and compared afterwards."""
+    import pathlib
+    where, _ = made
+    index = open_index(where)
+    plan = mirror.plan_push(index)
+    node = bee()
+    victim = [ref for ref, (what, _) in plan.objects.items() if what == "claim"][0]
+    path = pathlib.Path(where) / "objects" / victim
+    changed = b"x" * len(path.read_bytes())
+    path.write_bytes(changed)
+    with pytest.raises(MirrorProblem, match="is not the file that was counted") as stopped:
+        mirror.push(index, plan, node.url, KEY, TOPIC, say=lambda line: None)
+    assert "the feed was not moved" in str(stopped.value) and node.socs == {}
+    assert changed not in node.blobs.values() and all(p["ref"] in plan.objects for p in node.posts)
+
+
+def test_an_error_after_the_feed_was_sent_is_not_reported_as_a_feed_that_did_not_move(made, bee):
+    where, _ = made
+    index = open_index(where)
+    plan = mirror.plan_push(index)
+    node = bee()
+    node.soc_fails = True                   # the node stores the update and answers 500
+    with pytest.raises(MirrorProblem) as stopped:
+        mirror.push(index, plan, node.url, KEY, TOPIC, say=lambda line: None)
+    text = str(stopped.value)
+    assert "the feed was not moved" not in text and "is not known" in text
+    assert f"the feed gives {plan.root}, which is the new head" in text
+    assert KEY not in text and node.BATCH not in text

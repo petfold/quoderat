@@ -69,7 +69,9 @@ A **publication record** has:
 
 A reader ignores fields it does not know.
 
-**A field that is not of its type is absent.** A record can hold anything. A reader takes a root, a set of keys and an address only as 64 lowercase hexadecimal digits, a count only as a whole number that is not negative, and text only as text. Anything else is treated as if the field were not there. A source needs its length, its SHA-256, an `encoding` that is one plain word, and a `url` in printable ASCII without spaces; a source with an `encoding` the reader does not know is listed and not fetched. A table whose record is not of the shape above is a table that could not be read (§10). It is not a table that is absent. Text from a record is shown with its white space closed up and cut to 200 characters (§9).
+**A field that is not of its type is absent.** A record can hold anything. A reader takes a root, a set of keys and an address only as 64 lowercase hexadecimal digits, a count only as a whole number that is not negative, and text only as text. Anything else is treated as if the field were not there. A source needs its length, its SHA-256, an `encoding` that is one plain word, and a `url` in printable ASCII without spaces; a source with an `encoding` the reader does not know is listed and not fetched. A table whose record is not of the shape above is a table that could not be read (§10). It is not a table that is absent. Text from a record is shown with its white space closed up and cut to a fixed length, 200 characters for a value of `origin` (§9).
+
+**A reader takes only so much of one record.** Ours takes the tables this document names, whatever else the record holds, and up to sixteen tables in all; eight sources; sixteen entries of `origin`; sixteen commits, each in lowercase hexadecimal digits, and as many advisories; the address of a source up to 2,048 characters. A writer stays within these, and ours refuses to write what its own reader would drop.
 
 ## 4. The tables
 
@@ -132,7 +134,7 @@ An address reaches the reader in one of three ways, and the report says which.
 Then:
 
 - **Address alone** (`given` or `index`): `vlean verify CLAIM --address H --json` with `--allow-axiom A` for each axiom address the reader allows, or `--no-axioms`.
-- **With a statement** (`computed`): first `vlean comparator --claim CLAIM --config FILE --json`, run in the reader's project, or with `--challenge-from-export FILE`. The configuration is `{"challenge_module": MOD, "solution_module": "Solution", "theorem_names": [NAME], "permitted_axioms": [names]}`. Then `vlean verify` as above, for the details of the report, whatever the comparator answered unless it failed to answer. Both must accept. The comparator compares theorems only, so for another kind of declaration the reader stops after `vlean hash` and says so.
+- **With a statement** (`computed`): first `vlean comparator --claim CLAIM --config FILE --json`, run in the reader's project, or with `--challenge-from-export FILE`. The configuration is `{"challenge_module": MOD, "solution_module": "Solution", "theorem_names": [NAME], "permitted_axioms": [names]}`. Then `vlean verify` as above, for the details of the report. It is run after a `rejected` from the comparator as well, because §8 needs its answer then. Both must accept. The comparator compares theorems only, so for another kind of declaration the reader stops after `vlean hash` and says so.
 
 Rules for the run:
 
@@ -155,9 +157,9 @@ A rejection is the verifier's answer about one claim file. It is never a stateme
 
 **`no result`** is everything else, with the cause: no claim found, a fetch that failed, a file that did not match its record, a claim that is conditional or opens another address, keys that do not match, a verifier that is missing or did not finish, an answer that is neither of the two above. An inductive type, a constructor or a recursor is confirmed only against the reader's export; asked by address alone the verifier exits 1 with a reason that names `--export`, and that is a `no result` too.
 
-Exit codes of our command: 0, 1 and 2, in that order.
+Exit codes of our command: 0, 1 and 2, in that order. A command that a signal stops has no answer, and ends as a shell counts it: 128 plus the signal's number.
 
-**A reader that fails ends with 2.** A fault of the reader's own, or input in a shape it did not foresee, is `no result`. Many runtimes end with status 1 for an error nobody caught, and 1 is the verifier's rejection: so a reader catches what it did not foresee, says that it failed and that this is no verdict, and ends with 2. A script that needs the verdict reads the JSON `result`, which a fault cannot print.
+**A reader that fails ends with 2.** A fault of the reader's own, or input in a shape it did not foresee, is `no result`. Many runtimes end with status 1 for an error nobody caught, and 1 is the verifier's rejection: so a reader catches what it did not foresee, says that it failed and that this is no verdict, and ends with 2. A script that needs the verdict reads `result` in the JSON form: a fault prints `no result` there, or nothing. A report that could not be written, to a full disk or a closed pipe, is no report: the reader ends with 2 then as well. Notes that could not be written change nothing.
 
 ## 9. The report
 
@@ -173,7 +175,7 @@ A report of an acceptance states, in full and not shortened:
 
 It never says "true" or "proved". What the statement means is the reader's to establish.
 
-**Text that is not the reader's own.** A report quotes text that an index, a claim or the verifier supplied: names, a publication's origin, the address of a source, the verifier's message. A reader that prints for a person shows every character of such text that is not printable as an escape: control characters, the escape character, characters that change the direction of text, and line separators. A line break inside it continues the line, indented. So only the reader's own words start a line in the first column, and nothing quoted can move the cursor, hide a line or write one that looks like the report's. A terminal wraps a long line at its width, and whatever text falls there starts a row: so a reader that prints to a terminal breaks long lines itself and indents what follows. A reader that prints for a program encodes such text as JSON strings.
+**Text that is not the reader's own.** A report quotes text that an index, a claim or the verifier supplied: names, a publication's origin, the address of a source, the verifier's message. A reader that prints for a person shows every character of such text that is not printable as an escape: control characters, the escape character, characters that change the direction of text, and line separators. A line break inside it continues the line, indented. So only the reader's own words start a line in the first column, and nothing quoted can move the cursor, hide a line or write one that looks like the report's. A terminal wraps a long line at its width, and whatever text falls there starts a row: so a reader that prints to a terminal breaks long lines itself and indents what follows. It asks the width of the terminal the text goes to, which need not be the one standard output has. It does not cut a value of 64 hexadecimal digits, which could not be copied in two pieces: such a value gets a row of its own, moved left as far as it needs, and runs over the width if it must, since a row that begins with hexadecimal digits reads as none of the reader's words. A reader that prints for a program encodes such text as JSON strings.
 
 ## 10. A miss
 

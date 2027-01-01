@@ -258,6 +258,7 @@ class Bee:
         import swarmfs
         from swarmfs.bmt import keccak256
         self.blobs, self.socs, self.posts, self.seen, self.unknown = {}, {}, [], [], []
+        self.soc_fails = False         # store the feed's update and then answer with an error, as a node can
         self.lie = lie or (lambda ref: ref)
         stamp = {"batchID": self.BATCH, "utilization": 0, "usable": True, "label": "stand-in", "depth": 20, "amount": "1000000000",
                  "bucketDepth": 16, "blockNumber": 1, "immutableFlag": True, "exists": True, "batchTTL": 30 * 86400}
@@ -350,6 +351,8 @@ class Bee:
                         ref = keccak256(bytes.fromhex(identifier) + bytes.fromhex(owner)).hex()
                         node.socs[ref] = bytes.fromhex(identifier) + bytes.fromhex(signature) + data
                         node.posts.append(dict(post, ref=ref))
+                        if node.soc_fails:
+                            return self.answer(500, {"code": 500, "message": "internal server error"})
                         return self.answer(201, {"reference": ref})
                     node.unknown.append((self.path, batch))
                     return self.answer(404, {"code": 404, "message": "Not Found"})

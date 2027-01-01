@@ -20,6 +20,7 @@ where it is named by the owner and topic of a feed: `OWNER:TOPIC`.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -35,6 +36,7 @@ SCHEMA = 1
 PUB = "vlean/h6/pub/"           # keys carry the hash version: an address means something else under another (DESIGN §5)
 KEYS = "vlean/keys/"
 CLAIM_ROW = 76
+TABLES = ("claims", "claim_names", "addresses", "names")       # the tables of DESIGN §5, by the names their records have
 TOPIC = "quoderat/index"        # the default topic of an index feed
 FEED = re.compile(r"^(?:0x)?([0-9a-fA-F]{40}):(.+)$")
 KEPT_FOR = 24 * 3600            # a reader uses the root it last resolved for this long before asking the feed again
@@ -173,7 +175,9 @@ def shaped_publication(pub: dict) -> dict:
     # that the fetch fails and says so: a table that cannot be read is never taken for a table that is not there.
     given = pub.get("tables")
     if given is None or isinstance(given, dict):
-        tables = {name: _file(rec, need_ref=True) or {} for name, rec in list((given or {}).items())[:16] if isinstance(name, str)}
+        # the tables this protocol names are taken whatever else the record holds, and then up to sixteen in all
+        named = [n for n in TABLES if n in (given or {})] + [n for n in (given or {}) if isinstance(n, str) and n not in TABLES]
+        tables = {name: _file(given[name], need_ref=True) or {} for name in named[:16]}
     else:
         tables = {"claims": {}, "claim_names": {}}
     sources = [s for s in map(_source, pub["sources"] if isinstance(pub.get("sources"), list) else []) if s][:8]
@@ -385,8 +389,9 @@ class IndexWriter(Index):
         recs = {}
         for address, (data, name) in entries.items():
             recs[address] = self.blobs.put(data)
-            if name:
-                names.add((address, name))
+            for one in [name] if isinstance(name, str) else name or []:     # a declaration can be asked for under two names
+                if one:
+                    names.add((address, one))
         table = b"".join(sorted(rows | {claims_table([(a, r)]) for a, r in recs.items()}))
         tables["claims"] = dict(self.blobs.put(table), rows=len(table) // CLAIM_ROW)
         if names:
@@ -397,7 +402,35 @@ class IndexWriter(Index):
         return recs
 
     def commit(self, message: str) -> str:
-        return self.records.commit(message=message)
+        """Write the new head, unless the directory's head moved since this writer read it.
+
+        Two runs that each read the head and later wrote it would lose the rows of whichever wrote first, with
+        nothing said. So the head is read again under a lock, and a writer that finds another root there
+        writes nothing: rows only accumulate.
+        """
+        pointer = getattr(self, "pointer", None)
+        if pointer is None:
+            return self.records.commit(message=message)
+        with _locked(self.lock):
+            if pointer.get() != self.base:
+                raise IndexProblem(f"{self.where} was written to by another run after this one read it, so nothing was written "
+                                   "here: its rows would have replaced the other run's. Run the command again")
+            root = self.records.commit(message=message)
+            self.base = pointer.get()
+            return root
+
+
+@contextlib.contextmanager
+def _locked(path: pathlib.Path):
+    """One writer at a time through the moment the head is read again and written. Without fcntl, only the reading again."""
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    with open(path, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 # ---------------------------------------------------------------- opening
@@ -476,6 +509,7 @@ def open_index(spec: str | None = None, *, url: str | None = None, writable: boo
     where = f"the directory {path}"
     if writable:
         writer = IndexWriter(RecordStore(head, pointer=pointer), blobs, where, None, ceiling)
+        writer.pointer, writer.lock, writer.base = pointer, path / "HEAD.lock", pointer.get()
         writer.start()
         return writer
     try:

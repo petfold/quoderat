@@ -8,16 +8,19 @@
     quoderat mirror pub | claims | claim | push
 
 A selector is a display name or address=H. Exit codes of `check`: 0 accepted
-unconditionally, 1 rejected by the verifier, 2 no result.
+unconditionally, 1 rejected by the verifier, 2 no result. A command that is
+stopped by a signal ends with 128 plus the signal's number, as a shell counts it.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import pathlib
-import shutil
+import re
+import signal
 import sys
 import traceback
 import unicodedata
@@ -68,13 +71,39 @@ def rows(text: str, stream) -> str:
     would begin a row in the first column, where only this program's own words belong (THREATS T18). Output
     that is not going to a terminal is left as it is, one line a line, for whatever reads it next.
     """
+    wide = terminal_columns(stream)
+    if wide is None:
+        return text
+    width = max(len(PAD) + 8, wide - 1)
+    return "\n".join(row for line in text.split("\n") for row in broken(line, width))
+
+
+def terminal_columns(stream) -> int | None:
+    """The width of the terminal this stream writes to, or None if it is not one.
+
+    It is asked of the stream itself: standard output may be a file while the errors go to a terminal of
+    another width. COLUMNS in the environment can narrow it and cannot widen it, since a width that is
+    believed and is too large leaves the wrapping to the terminal again.
+    """
     try:
         if not stream.isatty():
-            return text
+            return None
     except (AttributeError, ValueError):
-        return text
-    width = max(40, shutil.get_terminal_size().columns - 1)
-    return "\n".join(row for line in text.split("\n") for row in broken(line, width))
+        return None
+    try:
+        wide = os.get_terminal_size(stream.fileno()).columns
+    except (AttributeError, ValueError, OSError):
+        wide = 0
+    wide = wide if wide > 0 else 80
+    try:
+        asked = int(os.environ.get("COLUMNS", ""))
+    except ValueError:
+        asked = 0
+    return min(wide, asked) if asked > 0 else wide
+
+
+# A value a reader copies: an address, a root, a digest or a Swarm reference, as this program writes them.
+VALUE = re.compile(r"[`(]?(?:bzz://|address=)?[0-9a-f]{64}[`),.;:]{0,3}")
 
 
 def columns(ch: str) -> int:
@@ -91,6 +120,19 @@ def broken(line: str, width: int) -> list:
     out, start, indent = [], 0, ""
     while True:
         room, used, end, space = width - len(indent), 0, start, None
+        stop = line.find(" ", start)
+        token = line[start:stop if stop >= 0 else len(line)]
+        if len(token) > room and VALUE.fullmatch(token):
+            # A value of 64 digits is never cut, or it could not be copied. It gets a row of its own, moved left as far
+            # as it needs, and runs over the width if it must: what then falls into the first column is hexadecimal
+            # digits, which spell none of this program's words.
+            out.append((" " * max(1, min(len(PAD), width - len(token))) if indent else "") + token)
+            start += len(token)
+            start += len(line[start:]) - len(line[start:].lstrip(" "))
+            if start == len(line):
+                return out
+            indent = PAD
+            continue
         while end < len(line) and used + columns(line[end]) <= room:
             if line[end] == " " and line[start:end].strip():
                 space = end                                  # a place to break: a space with words before it in this row
@@ -116,7 +158,11 @@ def say(line="", file=None, whole: bool = False) -> None:
     """
     stream = file or sys.stdout
     text = printable(line)
-    print(text if whole else rows(text, stream), file=stream)
+    try:
+        print(text if whole else rows(text, stream), file=stream)
+    except (OSError, ValueError):
+        if stream is not sys.stderr:        # a note that cannot be written is lost; a report that cannot be written is a fault
+            raise
 
 
 def _ceiling(args) -> int:
@@ -274,7 +320,8 @@ def cmd_mirror_claims(args) -> int:
         names += [ln.strip() for ln in pathlib.Path(args.names_from).read_text().splitlines() if ln.strip() and not ln.startswith("#")]
     if not names:
         raise Usage("name the declarations, or give --names-from FILE")
-    made = mirror.add_claims(writer, vlean, args.publication, names, axioms, args.base)
+    verifier = mirror.name_verifier(vlean, args.keys_file, args.commit, keys_only=True)
+    made = mirror.add_claims(writer, vlean, verifier, args.publication, names, axioms, args.base)
     head = writer.commit(f"{len(made.stored)} claims of {made.root[:12]}")
     chunks = set()
     for _, _, rec in made.stored:
@@ -318,14 +365,20 @@ def cmd_mirror_push(args) -> int:
     say(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
     say(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
     url = (args.bee or swarm.bee_url()).rstrip("/")
+    named = args.batch or os.environ.get("QUODERAT_BATCH") or "auto"
     if args.batch_check or args.upload:
         import swarmfs
         client = swarmfs.SyncSwarmClient(url)
         usable = [s for s in client.stamps_list() if s.get("usable")]
-        if len(usable) != 1 and args.batch == "auto":
-            raise Usage(f"the node at {url} has {len(usable)} usable batches: name one with --batch")
-        batch = usable[0]["batchID"] if args.batch == "auto" else args.batch
-        fullest, slots = mirror.bucket_fit(plan.chunks, client.stamp_buckets(batch))
+        if len(usable) != 1 and named == "auto":
+            raise Usage(f"the node at {url} has {len(usable)} usable batches: name one with --batch or QUODERAT_BATCH")
+        batch = usable[0]["batchID"] if named == "auto" else named
+        try:
+            buckets = client.stamp_buckets(batch)
+        except Exception as e:              # the message would carry the batch's id, which is not printed
+            raise mirror.MirrorProblem(f"the node at {url} gave no buckets for the batch that was named: "
+                                       + mirror.hidden(f"{type(e).__name__}: {e}", {batch: "<the batch>"})) from None
+        fullest, slots = mirror.bucket_fit(plan.chunks, buckets)
         fits = fullest <= slots
         say(f"batch        on the node at {url}: its fullest bucket would hold {fullest} of {slots} after the chunks whose addresses are known"
               + ("" if fits else ": THEY DO NOT FIT"))
@@ -337,7 +390,7 @@ def cmd_mirror_push(args) -> int:
     signer = os.environ.get("QUODERAT_SIGNER")
     if not signer:
         raise Usage("set QUODERAT_SIGNER to the private key of the index feed")
-    owner = mirror.push(index, plan, url, signer, args.topic, args.batch, say=say)
+    owner = mirror.push(index, plan, url, signer, args.topic, named, say=say)
     say(f"readers follow it with QUODERAT_INDEX={owner}:{args.topic}")
     return 0
 
@@ -402,7 +455,7 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--packed", help="the file as that address serves it, if it is packed")
     p.add_argument("--origin", action="append", default=[], metavar="K=V", help="what it was built from, as its publisher says: lean=4.36.0")
     p.set_defaults(func=cmd_mirror_pub)
-    p = m.add_parser("claims", parents=[common, axioms], help="make, check and record a padded claim for each named declaration")
+    p = m.add_parser("claims", parents=[common, axioms, named], help="make, check and record a padded claim for each named declaration")
     p.add_argument("publication")
     p.add_argument("name", nargs="*")
     p.add_argument("--names-from", help="a file with one display name on each line")
@@ -415,17 +468,88 @@ def build() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_mirror_claim)
     p = m.add_parser("push", parents=[common], help="count what an index would put on Swarm; with --upload, put it there")
     p.add_argument("--topic", default=TOPIC)
-    p.add_argument("--batch", default="auto")
+    p.add_argument("--batch", help="the postage batch (default: $QUODERAT_BATCH, then the node's one usable batch)")
     p.add_argument("--batch-check", action="store_true", help="read the batch's buckets from the node and say whether the chunks fit")
     p.add_argument("--upload", action="store_true", help="upload. This spends postage")
     p.set_defaults(func=cmd_mirror_push)
     return ap
 
 
+class Stopped(BaseException):
+    """A signal asked the command to end. Like an interrupt from the keyboard, it is nobody's fault to report."""
+
+    def __init__(self, signum: int):
+        super().__init__(signum)
+        self.signum = signum
+
+
+@contextlib.contextmanager
+def stoppable():
+    """While a command runs, a signal that asks it to end is raised inside it.
+
+    The verifier runs in a session of its own, so that a timeout can end the build it starts (vlean.py). A
+    signal sent to this program, or a terminal that closes, therefore no longer reaches that build: the run
+    in progress has to end it, and it does when the signal arrives here as an exception.
+    """
+    def stop(signum, frame):
+        raise Stopped(signum)
+
+    old = {}
+    for name in ("SIGTERM", "SIGHUP", "SIGQUIT"):
+        if hasattr(signal, name):
+            try:
+                old[getattr(signal, name)] = signal.signal(getattr(signal, name), stop)
+            except (ValueError, OSError):       # not the main thread: whoever called us looks after signals
+                pass
+    try:
+        yield
+    finally:
+        for signum, handler in old.items():
+            signal.signal(signum, handler)
+
+
 def main(argv=None) -> int:
+    """Run a command, and end with its status once what it printed has left this program."""
+    code = _run(argv)
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None:                  # closed by whoever started us: their choice, as /dev/null would be
+            continue
+        try:
+            stream.flush()
+        except (OSError, ValueError) as e:
+            # The interpreter would try again as it ends and give status 120, which is none of ours. A report that
+            # could not be written is no report, so a 0 or a 1 becomes 2; a note lost on the way to stderr changes nothing.
+            if stream is sys.stdout and code in (0, 1):
+                code = 2
+                if not isinstance(e, BrokenPipeError):      # `quoderat … | head`: whoever was reading has gone, and needs no telling
+                    say("quoderat: the report could not be written, so there is no result", file=sys.stderr)
+            try:
+                os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+                stream.flush()
+            except (OSError, ValueError, AttributeError):
+                pass
+    return code
+
+
+def _reader_gone() -> bool:
+    """Is it standard output that can no longer be written to, as after `| head`?"""
+    try:
+        sys.stdout.flush()
+    except BrokenPipeError:
+        return True
+    except (OSError, ValueError, AttributeError):
+        return False
+    return False
+
+
+def _run(argv=None) -> int:
     args = build().parse_args(argv)
     try:
-        return args.func(args)
+        with stoppable():
+            return args.func(args)
+    except (KeyboardInterrupt, Stopped) as e:
+        say("quoderat: stopped before it had an answer", file=sys.stderr)
+        return 128 + getattr(e, "signum", signal.SIGINT)
     except Usage as e:
         say(f"quoderat: {e}", file=sys.stderr)
         return 2
@@ -433,12 +557,15 @@ def main(argv=None) -> int:
         say(f"quoderat: {e}", file=sys.stderr)
         return 2
     except Exception as e:
+        if isinstance(e, BrokenPipeError) and _reader_gone():
+            return 2                        # the output was being read by something that stopped reading: no fault to describe
         # A fault in this program, or input in a shape nobody foresaw. Python would end with status 1, which here
         # means the verifier rejected a claim (PROTOCOL §8): so it is caught, said plainly, and ends with 2.
         say(f"quoderat: failed and has no answer ({type(e).__name__}: {e})", file=sys.stderr)
         say("          this is a fault in quoderat or in what it was given, and not a verdict on anything; -v shows where", file=sys.stderr)
         if getattr(args, "verbose", False):
-            traceback.print_exception(e, file=sys.stderr)
+            with contextlib.suppress(OSError, ValueError):
+                traceback.print_exception(e, file=sys.stderr)
         return 2
 
 
