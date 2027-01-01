@@ -380,8 +380,9 @@ def cmd_mirror_push(args) -> int:
     say(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
     say(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
     url = (args.bee or swarm.bee_url()).rstrip("/")
-    named = (args.batch or os.environ.get("QUODERAT_BATCH") or "auto").strip().lower().removeprefix("0x")
-    if named != "auto" and not swarm.is_hex64(named):      # said without showing it: a batch's id is not printed
+    given = (args.batch or os.environ.get("QUODERAT_BATCH") or "auto").strip().lower()
+    named = given if given == "auto" else given.removeprefix("0x")
+    if given != "auto" and not swarm.is_hex64(named):      # said without showing it: a batch's id is not printed
         raise Usage("--batch or QUODERAT_BATCH does not name a postage batch: an id is 64 hexadecimal digits")
     if args.batch_check or args.upload:
         import swarmfs
@@ -412,6 +413,15 @@ def cmd_mirror_push(args) -> int:
     return 0
 
 
+class Parser(argparse.ArgumentParser):
+    """argparse, except that a help text or a version that cannot be written is not passed over in silence."""
+
+    def _print_message(self, message, file=None):
+        file = file or sys.stderr
+        if message and file is not None:
+            file.write(message)
+
+
 def build() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--index", help="the index: OWNER:TOPIC of a feed, or a directory (default: $QUODERAT_INDEX)")
@@ -438,7 +448,7 @@ def build() -> argparse.ArgumentParser:
     statement.add_argument("--export", help="a Lean export that holds your statement, in place of a project")
     statement.add_argument("--claim", help="a claim to use in place of the index: a file, or a Swarm reference")
 
-    ap = argparse.ArgumentParser(prog="quoderat", description="VLean claims by address, on Ethereum Swarm. It verifies nothing itself: "
+    ap = Parser(prog="quoderat", description="VLean claims by address, on Ethereum Swarm. It verifies nothing itself: "
                                  "an acceptance is the vlean binary's, on this machine, in this run.")
     ap.add_argument("--version", action="version", version=f"quoderat {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -508,16 +518,22 @@ def stoppable():
     signal sent to this program, or a terminal that closes, therefore no longer reaches that build: the run
     in progress has to end it, and it does when the signal arrives here as an exception.
     """
+    told = []
+
     def stop(signum, frame):
-        for other in old:                       # told once is enough: a second signal must not interrupt the ending itself,
-            signal.signal(other, signal.SIG_IGN)    # or the build that was asked to stop would be left running
+        if told:                    # told once is enough: being told again must not interrupt the ending itself, or the
+            return                  # build that was asked to stop would be left running
+        told.append(signum)
         raise Stopped(signum)
 
     old = {}
     for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"):
         if hasattr(signal, name):
             try:
-                old[getattr(signal, name)] = signal.signal(getattr(signal, name), stop)
+                # A signal that whoever started us had ignored stays ignored: nohup does that with a hang-up, and a
+                # shell with the interrupt for a command it puts in the background.
+                if signal.getsignal(getattr(signal, name)) is not signal.SIG_IGN:
+                    old[getattr(signal, name)] = signal.signal(getattr(signal, name), stop)
             except (ValueError, OSError):       # not the main thread: whoever called us looks after signals
                 pass
     try:

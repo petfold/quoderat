@@ -508,8 +508,12 @@ def test_output_that_cannot_be_written_does_not_change_what_a_status_means(built
         done = subprocess.run(["bash", "-c", f'"$@" {redirect}; exit "${{PIPESTATUS[0]}}"', "bash", *command], env=unbuffered,
                               capture_output=True, timeout=60)
         assert done.returncode == 2, redirect
-    version = subprocess.run(["bash", "-c", '"$@" --version >/dev/full', "bash", *command[:3]], env=dict(os.environ), capture_output=True, timeout=60)
-    assert version.returncode == 2 and b"Exception ignored" not in version.stderr     # argparse leaves before the command starts
+    for env in (dict(os.environ), unbuffered):                          # argparse leaves before the command starts, and passes over a failed write
+        for what in ("--version", "--help", "check --help"):
+            asked = subprocess.run(["bash", "-c", f'"$@" {what} >/dev/full', "bash", *command[:3]], env=env, capture_output=True, timeout=60)
+            assert asked.returncode == 2 and b"Exception ignored" not in asked.stderr and b"Traceback" not in asked.stderr, what
+    helped = subprocess.run([*command[:3], "--help"], env=dict(os.environ), capture_output=True, timeout=60)
+    assert helped.returncode == 0 and b"usage: quoderat" in helped.stdout
     built.writer.add_claims(ROOT, {A2: (claim_bytes(A2), [f"Name.number{i}" for i in range(600)])})
     built.writer.commit("many names")
     piped = subprocess.run(["bash", "-c", '"$@" | head -c 1 >/dev/null; echo "${PIPESTATUS[0]}"', "bash", *names], env=dict(os.environ),
@@ -522,7 +526,7 @@ def test_output_that_cannot_be_written_does_not_change_what_a_status_means(built
 
 # ---------------------------------------------------------------- a run that does not finish
 
-def test_a_second_signal_does_not_interrupt_the_ending():
+def test_a_second_signal_does_not_interrupt_the_ending(capsys):
     """Told twice within the grace a build is given, the command stopped ending it, and the build went on."""
     kinds = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
     before = {s: signal.getsignal(s) for s in kinds}
@@ -539,6 +543,21 @@ def test_a_second_signal_does_not_interrupt_the_ending():
                 seen.append("ended in peace")
     assert stopped.value.signum == signal.SIGTERM and seen == ["ended in peace"]
     assert {s: signal.getsignal(s) for s in kinds} == before
+    assert capsys.readouterr().err == ""                        # and the interpreter has nothing to say about a signal it met while ignored
+
+
+def test_a_signal_that_the_caller_ignored_stays_ignored():
+    """`nohup quoderat …` ignores a hang-up, and a shell ignores the interrupt for a command in the background."""
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        with cli.stoppable():
+            assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+            os.kill(os.getpid(), signal.SIGHUP)
+            time.sleep(0.1)                                     # nothing is raised
+            assert signal.getsignal(signal.SIGTERM) is not before
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, before)
 
 
 def test_told_twice_to_end_a_run_it_is_still_ended(monkeypatch, fake):

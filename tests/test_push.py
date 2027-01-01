@@ -279,7 +279,7 @@ def test_a_batch_named_with_white_space_is_still_not_printed(made, bee, capsys, 
     assert main(push) == 0
     out, err = capsys.readouterr()
     assert node.BATCH not in out + err
-    for bad in ("6b" * 31, "not a batch", node.BATCH + "0"):
+    for bad in ("6b" * 31, "not a batch", node.BATCH + "0", "0xauto"):
         posts = len(node.posts)
         assert main([*push, "--batch", bad]) == 2                        # refused before the node is asked, and not shown
         out, err = capsys.readouterr()

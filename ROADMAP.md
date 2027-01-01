@@ -44,7 +44,7 @@ If the gate fails, stop here. The documents and the spike results stay as the re
 
 The smallest useful tool, on the pieces Phase 0 proved.
 
-- [x] Package `quoderat` (Python ≥ 3.11), CI running `pytest`: 298 tests with hand-written files, a stand-in verifier and a stand-in node, and 12 more that use the real `vlean` and the one claim on Swarm. Three independent passes over the code found ways for a report to be wrong and for a mirror to be wrong before it is pushed, and each is closed and tested ([results](docs/results/phase1-2026-12-31.md) §10)
+- [x] Package `quoderat` (Python ≥ 3.11), CI running `pytest`: 299 tests with hand-written files, a stand-in verifier and a stand-in node, and 12 more that use the real `vlean` and the one claim on Swarm. Four independent passes over the code found ways for a report to be wrong and for a mirror to be wrong before it is pushed, and each is closed and tested ([results](docs/results/phase1-2026-12-31.md) §10)
 - [x] `docs/PROTOCOL.md`: what a reader fetches and checks, with no reference to our code (D17)
 - [x] `wire.py`: reader and writer for the line format, tested on hand-written files
 - [x] `vlean.py`: subprocess wrapper, JSON results, timeouts, the keys of the local binary
