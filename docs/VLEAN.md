@@ -94,7 +94,7 @@ From DESIGN §10.10 ("Command line"). All commands accept `--json`.
 | `vlean inspect FILE [--depth N] [--full] [--json] [--base FILE]...` | the tree: path, root digest, declaration count, height and first and last name of each node down to depth N; does not authenticate the proof; `--depth` shortens the output and not the work; a publication with a base needs `--base`; a leaf is known there by its place and name, not by its address *(S2)* |
 | `vlean prove`, `plan`, `aggregate`, `rearrange` | proving side; not used by quoderat |
 
-Exit codes: 0 success, 1 rejected input or failed check, 2 bad invocation. A failed verification prints only the rejected verdict on stdout, `{"result":"rejected"}`, and the reason as one line of free text on stderr. `vlean comparator` also exits 1 with `rejected` when the project fails to build *(S1)*.
+Exit codes: 0 success, 1 rejected input or failed check, 2 bad invocation. A failed verification prints only the rejected verdict on stdout, `{"result":"rejected"}`, and the reason as one line of free text on stderr. `vlean comparator` also exits 1 with `rejected` when the project fails to build *(S1)*, and when a permitted axiom is not in the export it was given: `permitted axiom "propext": unknown accepted axiom`, for a claim that `vlean verify` accepts *(Phase 1, at `47a8e7a`, with a claim proved here from `tests/lean/IdProof.ndjson`)*. Read at `47a8e7a` in `crates/vlean-cli/src/main.rs`: every comparator error but a failure to start is printed as `rejected`.
 
 `vlean --version` prints `vlean 0.0.0`, at `47a8e7a` and at a commit with other keys alike, so it cannot name a build. No command prints the embedded keys *(S1)*.
 

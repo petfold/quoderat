@@ -127,7 +127,7 @@ Properties this gives:
 
 1. **Fix the address.** From `--module MOD --project DIR` or `--export FILE` through `vlean hash --json` (provenance `computed`); from `address=H` (`given`); or from a table of names, or the leaves of a publication in the cache (`index`).
 2. **Find a claim.** Look the address up in each publication's `claims` table and take a row whose publication names the keys of the local verifier. Fetch the claim, check its length and SHA-256, and see that it is a claim from the empty tree that opens this address. If there is none, make one from a publication: by the path-only route of §8 where that exists (Phase 2), else with `vlean open` from a copy that `quoderat pull` put in the cache. `--claim FILE` or `--claim bzz://REF` uses a claim the user names in place of all this.
-3. **Verify.** With a statement: `vlean comparator` in the user's project, then `vlean verify --json` for the details of the report. Both must accept. With an address alone: `vlean verify CLAIM --address H` with the axiom flags. Always with a timeout.
+3. **Verify.** With a statement: `vlean comparator` in the user's project, then `vlean verify --json` for the details of the report. Both must accept, and a rejection needs both to reject: the comparator answers `rejected` for more than a bad claim (PROTOCOL §8). With an address alone: `vlean verify CLAIM --address H` with the axiom flags. Always with a timeout, which ends the run and everything it started.
 4. **Report** what the verifier returned.
 
 ```
@@ -166,7 +166,7 @@ Rules for it:
 - A table that cannot be fetched, or does not match its record, is a failed read. The report then says that part of the index could not be read, and does not say that the claim is not in it.
 - The last line says how many requests the check made and how many bytes it fetched.
 - An inductive type, a constructor or a recursor is confirmed only with the user's Lean export (`vlean verify --export`). Asked by address alone, the verifier refuses with exit code 1. The report then says `no result: this kind of declaration needs your export`, never `rejected`. These kinds are 3.3% of Mathlib's leaves (S2).
-- Exit codes: 0 accepted unconditionally, 1 rejected by the verifier, 2 no result.
+- Exit codes: 0 accepted unconditionally, 1 rejected by the verifier, 2 no result. A failure of quoderat's own is `no result` and 2, never the 1 that Python gives an uncaught error (THREATS T19).
 
 **When the address is not found.** If the name is in some publication under another address, say so, with that publication's `origin` beside what the user's project pins:
 
