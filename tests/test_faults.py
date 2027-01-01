@@ -441,6 +441,10 @@ def test_a_value_of_64_digits_is_never_cut():
     assert [r for r in cli.broken(hint, 79) if f"address={A1}`" in r]
     assert all(len(r) <= 79 for r in cli.broken(PAD + "x" * 70 + f" accepted{A1}", 79))    # text that only looks like a value is cut as before
     assert cli.broken(f"{A1} Nat.add_comm", 30) == [A1, PAD + "Nat.add_comm"]
+    told = f"{PAD}{A1}   in the publication with root {A2}"                               # a value after a line's own indent
+    for width in (76, 69, 59):
+        rows = cli.broken(told, width)
+        assert [r for r in rows if A1 in r] and [r for r in rows if A2 in r] and all(r.startswith(" ") for r in rows), width
 
 
 def test_the_width_is_that_of_the_terminal_the_stream_writes_to(monkeypatch):
@@ -498,12 +502,65 @@ def test_output_that_cannot_be_written_does_not_change_what_a_status_means(built
     piped = subprocess.run(["bash", "-c", '"$@" | head -c 1 >/dev/null; echo "${PIPESTATUS[0]}"', "bash", *names], env=dict(os.environ),
                            capture_output=True, timeout=60)
     assert piped.stdout.strip() in (b"0", b"2") and piped.stderr == b""  # a listing cut short by its reader is no fault to describe
+    # with the error stream closed, a note must not go to the other stream and fail there: that ended with status 1
+    unbuffered = dict(os.environ, PYTHONUNBUFFERED="1")
+    for redirect in (">/dev/full 2>&-", "2>&- | true", "--json >/dev/full 2>&-"):
+        done = subprocess.run(["bash", "-c", f'"$@" {redirect}; exit "${{PIPESTATUS[0]}}"', "bash", *command], env=unbuffered,
+                              capture_output=True, timeout=60)
+        assert done.returncode == 2, redirect
+    version = subprocess.run(["bash", "-c", '"$@" --version >/dev/full', "bash", *command[:3]], env=dict(os.environ), capture_output=True, timeout=60)
+    assert version.returncode == 2 and b"Exception ignored" not in version.stderr     # argparse leaves before the command starts
+    built.writer.add_claims(ROOT, {A2: (claim_bytes(A2), [f"Name.number{i}" for i in range(600)])})
+    built.writer.commit("many names")
+    piped = subprocess.run(["bash", "-c", '"$@" | head -c 1 >/dev/null; echo "${PIPESTATUS[0]}"', "bash", *names], env=dict(os.environ),
+                           capture_output=True, timeout=60)
+    assert piped.stdout.strip() in (b"0", b"2") and piped.stderr == b""  # also when the listing is longer than a buffer
     for closed in (">&-", "2>&-", ">&- 2>&-"):                          # streams the caller closed are the caller's choice, as /dev/null is
         done = subprocess.run(["sh", "-c", f'exec "$@" {closed}', "sh", *command, "-v"], env=dict(os.environ), capture_output=True, timeout=60)
         assert done.returncode == 0, closed
 
 
 # ---------------------------------------------------------------- a run that does not finish
+
+def test_a_second_signal_does_not_interrupt_the_ending():
+    """Told twice within the grace a build is given, the command stopped ending it, and the build went on."""
+    kinds = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    before = {s: signal.getsignal(s) for s in kinds}
+    seen = []
+    with pytest.raises(cli.Stopped) as stopped:
+        with cli.stoppable():
+            try:
+                os.kill(os.getpid(), signal.SIGTERM)
+                time.sleep(1)                                   # the signal arrives here, as an exception
+            finally:
+                for again in kinds:                             # told again while ending: nothing is raised
+                    os.kill(os.getpid(), again)
+                time.sleep(0.2)
+                seen.append("ended in peace")
+    assert stopped.value.signum == signal.SIGTERM and seen == ["ended in peace"]
+    assert {s: signal.getsignal(s) for s in kinds} == before
+
+
+def test_told_twice_to_end_a_run_it_is_still_ended(monkeypatch, fake):
+    from quoderat import vlean as vl
+    calls = []
+
+    def ending(p, grace=3.0):
+        calls.append(grace)
+        if len(calls) == 1:
+            raise KeyboardInterrupt                             # a second interrupt, inside the first ending
+
+    class Run:
+        pid = 0
+
+        def communicate(self, timeout=None):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(vl, "_end", ending)
+    monkeypatch.setattr(vl.subprocess, "Popen", lambda *a, **k: Run())
+    with pytest.raises(KeyboardInterrupt):
+        Vlean(str(fake.binary)).run(["verify", "x"])
+    assert calls == [3.0, 0]
 
 def gone(pid: int) -> bool:
     try:

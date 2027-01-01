@@ -142,3 +142,44 @@ def test_the_tables_a_reader_knows_are_taken_whatever_else_the_record_holds():
     others = {f"table{i:02}": rec for i in range(20)}
     taken = shaped_publication({"tables": {**others, "claims": rec, "claim_names": rec}})["tables"]
     assert len(taken) == 16 and taken["claims"] == rec and taken["claim_names"] == rec
+
+
+# ---------------------------------------------------------------- a third pass, over the fixes above
+
+def test_a_keys_file_does_not_rename_a_verifier_that_has_keys_of_its_own(setup, tmp_path, fake, capsys):
+    """`--keys-file` is for a binary outside its checkout. Given to one inside, it filed claims under keys the binary does not have."""
+    vlean, writer, verifier, pub, where = setup
+    mirror.add_publication(writer, verifier, pub)
+    writer.commit("pub")
+    other = FakeVlean(tmp_path / "other")
+    other.checkout(b"the keys of another verifier")
+    other.on("open", write=str(tmp_path / "opened.canned"), stdout={"result": "ok"})
+    other.on("verify", {"address": A1}, stdout=accepted(A1))
+    recorded = fake.dir / "crates/vlean-join/src/verifying_keys.bin"
+    assert main(["mirror", "claims", str(pub), "Nat.add_comm", "--standard-axioms", "--keys-file", str(recorded),
+                 "--index", where, "--vlean", str(other.binary)]) == 2
+    assert "named by its own keys" in capsys.readouterr().err
+    assert open_index(where).claims_for(A1) == ([], [])
+
+
+def test_a_record_is_not_written_past_what_a_reader_takes(setup, fake, capsys):
+    """The check against the reader ran before the new source joined the old ones: a ninth was written, and a reader takes eight."""
+    vlean, writer, verifier, pub, where = setup
+    common = ["--index", where, "--vlean", str(fake.binary), "--commit", COMMIT]
+    for i in range(8):
+        assert main(["mirror", "pub", str(pub), "--url", f"HTTPS://mirror{i}.example.org/Lib.vlean.txt", *common]) == 0     # the scheme in any case
+    capsys.readouterr()
+    assert main(["mirror", "pub", str(pub), "--url", "https://mirror8.example.org/Lib.vlean.txt", *common]) == 2
+    assert "PROTOCOL §3" in capsys.readouterr().err
+    assert len(open_index(where).publication(ROOT)["sources"]) == 8
+    assert main(["mirror", "pub", str(pub), *[x for i in range(17) for x in ("--origin", f"k{i}=v")], *common]) == 2
+    assert "PROTOCOL §3" in capsys.readouterr().err
+
+
+def test_the_head_a_writer_builds_on_is_the_one_its_records_were_read_at(setup):
+    """Read once. Read twice, another run's commit between the two readings went unnoticed, and its rows were lost."""
+    vlean, writer, verifier, pub, where = setup
+    assert writer.base == writer.records.root
+    mirror.add_publication(writer, verifier, pub)
+    writer.commit("pub")
+    assert writer.base == writer.records.root == open_index(where).root

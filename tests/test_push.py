@@ -244,3 +244,45 @@ def test_an_error_after_the_feed_was_sent_is_not_reported_as_a_feed_that_did_not
     assert "the feed was not moved" not in text and "is not known" in text
     assert f"the feed gives {plan.root}, which is the new head" in text
     assert KEY not in text and node.BATCH not in text
+
+
+def test_a_blob_of_the_head_that_changed_after_the_count_is_not_sent(made, bee):
+    """Also a blob of more than one chunk, which the first fix compared by its length alone."""
+    import pathlib
+    from quoderat.index import PUB
+    where, _ = made
+    writer = open_index(where, writable=True)
+    record = dict(writer.records.get(PUB + ROOT))
+    record["sources"] = [{"url": "https://example.org/" + "x" * 2000 + str(i), "bytes": 1, "sha256": "ab" * 32, "encoding": "identity"}
+                         for i in range(3)]
+    writer.records.put(PUB + ROOT, record)
+    writer.commit("a long record")
+    index = open_index(where)
+    plan = mirror.plan_push(index)
+    ref, size = max(plan.head, key=lambda blob: blob[1])
+    assert size > 4096
+    file, = [f for f in (pathlib.Path(where) / "catalogue").rglob("*") if f.is_file() and f.stat().st_size == size]
+    changed = b"y" * size
+    file.write_bytes(changed)
+    node = bee()
+    with pytest.raises(MirrorProblem, match="is not the one that was counted") as stopped:
+        mirror.push(index, plan, node.url, KEY, TOPIC, say=lambda line: None)
+    assert "the feed was not moved" in str(stopped.value) and node.socs == {} and changed not in node.blobs.values()
+
+
+def test_a_batch_named_with_white_space_is_still_not_printed(made, bee, capsys, monkeypatch):
+    where, _ = made
+    node = bee()
+    push = ["mirror", "push", "--index", where, "--bee", node.url, "--topic", TOPIC, "--upload"]
+    monkeypatch.setenv("QUODERAT_SIGNER", KEY)
+    monkeypatch.setenv("QUODERAT_BATCH", node.BATCH + "\r")              # as a file with DOS line ends leaves it
+    assert main(push) == 0
+    out, err = capsys.readouterr()
+    assert node.BATCH not in out + err
+    for bad in ("6b" * 31, "not a batch", node.BATCH + "0"):
+        posts = len(node.posts)
+        assert main([*push, "--batch", bad]) == 2                        # refused before the node is asked, and not shown
+        out, err = capsys.readouterr()
+        assert bad not in out + err and "64 hexadecimal digits" in err and len(node.posts) == posts
+    text = mirror.hidden(f"'{node.BATCH}\\r' is not a postage batch id; nor {node.BATCH.upper()}", {node.BATCH + "\r": "<the batch>"})
+    assert node.BATCH not in text and node.BATCH.upper() not in text

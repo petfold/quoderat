@@ -39,7 +39,13 @@ def test_the_writer_must_name_its_verifier(fake, tmp_path):
     assert (v.keys, v.commit, v.source) == (keys, COMMIT, "checkout")
     other = tmp_path / "keys.bin"
     other.write_bytes(b"other keys")
-    v = mirror.name_verifier(vlean, keys_file=other, commit=COMMIT)
+    with pytest.raises(MirrorProblem, match="named by its own keys"):       # a keys file that is not the one this binary was built with
+        mirror.name_verifier(vlean, keys_file=other, commit=COMMIT)
+    v = mirror.name_verifier(vlean, keys_file=fake.dir / "crates/vlean-join/src/verifying_keys.bin", commit=COMMIT)
+    assert v.keys == keys and v.source == "given"
+    from conftest import FakeVlean
+    bare = FakeVlean(tmp_path / "bare")                                      # a binary outside its checkout is named on the operator's word
+    v = mirror.name_verifier(Vlean(str(bare.binary)), keys_file=other, commit=COMMIT)
     assert v.keys == swarm.sha256(b"other keys") and v.source == "given"
 
 

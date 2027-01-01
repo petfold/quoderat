@@ -416,7 +416,7 @@ class IndexWriter(Index):
                 raise IndexProblem(f"{self.where} was written to by another run after this one read it, so nothing was written "
                                    "here: its rows would have replaced the other run's. Run the command again")
             root = self.records.commit(message=message)
-            self.base = pointer.get()
+            self.base = self.records.root
             return root
 
 
@@ -428,7 +428,11 @@ def _locked(path: pathlib.Path):
     except ImportError:
         yield
         return
-    with open(path, "a") as f:
+    try:
+        f = open(path, "a")
+    except OSError as e:
+        raise IndexProblem(f"the index's directory cannot be written to: {e.strerror or e}: {path}") from None
+    with f:
         fcntl.flock(f, fcntl.LOCK_EX)
         yield
 
@@ -509,7 +513,8 @@ def open_index(spec: str | None = None, *, url: str | None = None, writable: boo
     where = f"the directory {path}"
     if writable:
         writer = IndexWriter(RecordStore(head, pointer=pointer), blobs, where, None, ceiling)
-        writer.pointer, writer.lock, writer.base = pointer, path / "HEAD.lock", pointer.get()
+        # the head this writer builds on is the one its records were read at: read once, so nothing can come between
+        writer.pointer, writer.lock, writer.base = pointer, path / "HEAD.lock", writer.records.root
         writer.start()
         return writer
     try:

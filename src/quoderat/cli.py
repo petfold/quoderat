@@ -120,14 +120,16 @@ def broken(line: str, width: int) -> list:
     out, start, indent = [], 0, ""
     while True:
         room, used, end, space = width - len(indent), 0, start, None
-        stop = line.find(" ", start)
-        token = line[start:stop if stop >= 0 else len(line)]
-        if len(token) > room and VALUE.fullmatch(token):
+        lead = len(line[start:]) - len(line[start:].lstrip(" "))       # a first row can begin with the line's own indent
+        stop = line.find(" ", start + lead)
+        token = line[start + lead:stop if stop >= 0 else len(line)]
+        have = len(indent) + lead
+        if have + len(token) > width and VALUE.fullmatch(token):
             # A value of 64 digits is never cut, or it could not be copied. It gets a row of its own, moved left as far
             # as it needs, and runs over the width if it must: what then falls into the first column is hexadecimal
-            # digits, which spell none of this program's words.
-            out.append((" " * max(1, min(len(PAD), width - len(token))) if indent else "") + token)
-            start += len(token)
+            # digits and at most the punctuation after them, which spell none of this program's words.
+            out.append((" " * max(1, min(have, width - len(token))) if have else "") + token)
+            start += lead + len(token)
             start += len(line[start:]) - len(line[start:].lstrip(" "))
             if start == len(line):
                 return out
@@ -151,18 +153,31 @@ def broken(line: str, width: int) -> list:
         indent = PAD
 
 
-def say(line="", file=None, whole: bool = False) -> None:
+_OUT = object()         # "standard output, whatever it is now": not None, which is what a closed stream is
+
+
+def say(line="", file=_OUT, whole: bool = False) -> None:
     """A line of text for the terminal, with whatever came from an index, a claim or the verifier made harmless.
 
     `whole` keeps a line of this program's own unbroken, for a command that is meant to be copied.
     """
-    stream = file or sys.stdout
+    report = file is _OUT
+    stream = sys.stdout if report else file
+    if stream is None:                      # closed by whoever started us. A note for the error stream never goes to the other
+        return
     text = printable(line)
     try:
         print(text if whole else rows(text, stream), file=stream)
     except (OSError, ValueError):
-        if stream is not sys.stderr:        # a note that cannot be written is lost; a report that cannot be written is a fault
+        if report:                          # a note that cannot be written is lost; a report that cannot be written is a fault
             raise
+
+
+def trace(error) -> None:
+    """Where a fault happened, for -v, on the error stream if there is one. Left to itself, a closed one sends it to the other."""
+    if sys.stderr is not None:
+        with contextlib.suppress(OSError, ValueError):
+            traceback.print_exception(error, file=sys.stderr)
 
 
 def _ceiling(args) -> int:
@@ -180,7 +195,7 @@ def cmd_check(args) -> int:
     report = _resolver(args, vlean).check(_request(args, _axioms(args)))
     print(json.dumps(report.as_dict(), indent=1) if args.json else rows(report.text(), sys.stdout))       # text() has made its lines printable
     if args.verbose and report.error is not None:
-        traceback.print_exception(report.error, file=sys.stderr)
+        trace(report.error)
     _show_commands(args, vlean)
     if args.verbose and report.seconds is not None:
         say(f"{report.seconds:.2f} s", file=sys.stderr)
@@ -365,7 +380,9 @@ def cmd_mirror_push(args) -> int:
     say(f"stamps       about {plan.stamps:,}: the chunks, the head, and one for the feed's update")
     say(f"depth        the chunks alone fit a batch of depth {max(17, depth_for_addresses({bytes.fromhex(a) for a in plan.chunks}))}, by their addresses")
     url = (args.bee or swarm.bee_url()).rstrip("/")
-    named = args.batch or os.environ.get("QUODERAT_BATCH") or "auto"
+    named = (args.batch or os.environ.get("QUODERAT_BATCH") or "auto").strip().lower().removeprefix("0x")
+    if named != "auto" and not swarm.is_hex64(named):      # said without showing it: a batch's id is not printed
+        raise Usage("--batch or QUODERAT_BATCH does not name a postage batch: an id is 64 hexadecimal digits")
     if args.batch_check or args.upload:
         import swarmfs
         client = swarmfs.SyncSwarmClient(url)
@@ -492,10 +509,12 @@ def stoppable():
     in progress has to end it, and it does when the signal arrives here as an exception.
     """
     def stop(signum, frame):
+        for other in old:                       # told once is enough: a second signal must not interrupt the ending itself,
+            signal.signal(other, signal.SIG_IGN)    # or the build that was asked to stop would be left running
         raise Stopped(signum)
 
     old = {}
-    for name in ("SIGTERM", "SIGHUP", "SIGQUIT"):
+    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"):
         if hasattr(signal, name):
             try:
                 old[getattr(signal, name)] = signal.signal(getattr(signal, name), stop)
@@ -510,7 +529,21 @@ def stoppable():
 
 def main(argv=None) -> int:
     """Run a command, and end with its status once what it printed has left this program."""
-    code = _run(argv)
+    leaving = False
+    try:
+        code = _run(argv)
+    except SystemExit as e:                 # argparse, for --help, --version and a command line it cannot read
+        leaving, code = True, e.code if isinstance(e.code, int) else 0 if e.code is None else 2
+    except Exception:                       # a fault while a fault was being reported: still no verdict, so still not 1
+        code = 2
+    code = delivered(code)
+    if leaving:
+        raise SystemExit(code)
+    return code
+
+
+def delivered(code: int) -> int:
+    """The status once the output has left: a report that could not be written is no report."""
     for stream in (sys.stdout, sys.stderr):
         if stream is None:                  # closed by whoever started us: their choice, as /dev/null would be
             continue
@@ -532,14 +565,11 @@ def main(argv=None) -> int:
 
 
 def _reader_gone() -> bool:
-    """Is it standard output that can no longer be written to, as after `| head`?"""
+    """After a broken pipe: was it the reader of our own output that left, as after `| head`? A terminal does not do that."""
     try:
-        sys.stdout.flush()
-    except BrokenPipeError:
-        return True
-    except (OSError, ValueError, AttributeError):
+        return not sys.stdout.isatty()
+    except (AttributeError, ValueError):
         return False
-    return False
 
 
 def _run(argv=None) -> int:
@@ -564,8 +594,7 @@ def _run(argv=None) -> int:
         say(f"quoderat: failed and has no answer ({type(e).__name__}: {e})", file=sys.stderr)
         say("          this is a fault in quoderat or in what it was given, and not a verdict on anything; -v shows where", file=sys.stderr)
         if getattr(args, "verbose", False):
-            with contextlib.suppress(OSError, ValueError):
-                traceback.print_exception(e, file=sys.stderr)
+            trace(e)
         return 2
 
 

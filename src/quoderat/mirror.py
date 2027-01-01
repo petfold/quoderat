@@ -41,7 +41,11 @@ def name_verifier(vlean: Vlean, keys_file=None, commit: str | None = None, keys_
     are the record's, and writes no commit.
     """
     local = vlean.identity()
-    keys = hashlib.sha256(pathlib.Path(keys_file).read_bytes()).hexdigest() if keys_file else local.keys
+    given = hashlib.sha256(pathlib.Path(keys_file).read_bytes()).hexdigest() if keys_file else None
+    if given and local.keys and given != local.keys:
+        raise MirrorProblem(f"--keys-file has the keys {given}, and the checkout this vlean was built in has {local.keys}: "
+                            "a verifier is named by its own keys")
+    keys = given or local.keys
     commit = (commit or local.commit or "").strip().lower()
     if not keys or not (commit or keys_only):
         raise MirrorProblem("the verifier has no name: run a vlean built inside its checkout, or pass --keys-file"
@@ -111,7 +115,7 @@ def add_publication(writer: IndexWriter, verifier: Verifier, path, *, url: str |
                             f"that were checked under them. The verifier here has {verifier.keys}: its claims need an index of their own")
     sources = []
     if url:
-        if not url.startswith("https://"):
+        if not url.lower().startswith("https://"):
             raise MirrorProblem(f"--url {url}: a reader fetches only https addresses on an index's word")
         packed = pathlib.Path(packed) if packed else path
         name = packed.name
@@ -129,15 +133,18 @@ def add_publication(writer: IndexWriter, verifier: Verifier, path, *, url: str |
         "plain": {"bytes": pub.bytes, "sha256": pub.sha256},
         "sources": sources, "origin": origin or {}, "added": today(),
     }
-    # The writer writes nothing that its own reader would drop (PROTOCOL §3), and says so now and not to a reader later.
-    taken = shaped_publication(record)
-    for part, option in (("sources", "--url"), ("origin", "--origin")):
-        if taken[part] != record[part]:
-            raise MirrorProblem(f"a reader would not take what {option} gives as it stands: {record[part]!r} would be read as {taken[part]!r}")
     if old:      # what an earlier run recorded is kept: its sources, unless this one names the same address, and its origin
         record["sources"] = [s for s in old["sources"] if s.get("url") != url] + sources
         record["origin"] = {**old["origin"], **record["origin"]}
         record["added"] = old["added"] or record["added"]
+    # The writer writes nothing that its own reader would drop (PROTOCOL §3), and says so now and not to a reader later.
+    taken = shaped_publication(record)
+    for part, option in (("sources", "--url"), ("origin", "--origin")):
+        if taken[part] != record[part]:
+            raise MirrorProblem(f"a reader would not take the {part} of this record as they would stand, with what {option} adds: "
+                                f"{len(record[part])} of them, read as {len(taken[part])} (PROTOCOL §3 gives the limits)"
+                                if len(taken[part]) != len(record[part]) else
+                                f"a reader would not take what {option} gives as it stands: {record[part]!r} would be read as {taken[part]!r}")
     writer.put_keys(verifier.keys, verifier.commit, lean)
     writer.put_publication(root, record)
     return root, record
@@ -323,6 +330,7 @@ def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: st
     key = signer.lower().removeprefix("0x")
     if len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
         raise MirrorProblem("the feed's key is not 32 bytes in hex")
+    batch = batch.strip()
     sent, stage, secrets, owner = 0, "the files", {signer: "<the key>", key: "<the key>", batch: "<the batch>"}, None
     secrets.pop("auto", None)
     try:
@@ -342,7 +350,7 @@ def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: st
         stage, store = "the head", index.records.blobs
         for ref, size in plan.head:
             data = store.get(ref)
-            if len(data) != size or (size <= wire.CHUNK and swarm.split(data)[0] != ref):
+            if len(data) != size or swarm.split(data)[0] != ref:
                 raise MirrorProblem(f"a blob of the head, {ref}, is not the one that was counted: it changed on disk, and was not sent")
             got = bee.put(data)
             if got != ref:
@@ -369,6 +377,7 @@ def push(index, plan: Plan, url: str, signer: str, topic: str = TOPIC, batch: st
 def hidden(text: str, secrets: dict) -> str:
     """A message from a library or a node, with the feed's key and the batch's id taken out: neither is printed (CLAUDE.md)."""
     for secret, word in secrets.items():
-        if secret:
-            text = text.replace(secret, word).replace(secret.lower(), word)
+        for form in {secret, secret.strip(), secret.lower(), secret.strip().lower(), secret.strip().lower().removeprefix("0x")}:
+            if len(form) >= 16:
+                text = text.replace(form, word).replace(form.upper(), word)
     return text

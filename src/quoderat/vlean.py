@@ -251,7 +251,11 @@ class Vlean:
             _end(p)
             raise VleanUnavailable(f"vlean {argv[0]} did not finish in {limit:g} s, and was stopped with everything it had started") from None
         except BaseException:         # Ctrl-C, or anything else: nothing the run started is left behind
-            _end(p)
+            try:
+                _end(p)
+            except BaseException:     # told again while ending: no more grace, and still nothing left behind
+                _end(p, grace=0)
+                raise
             raise
         # What the binary prints is text for a report at most: bytes that are not UTF-8 are shown as such, not died on.
         return Run(full, str(cwd) if cwd else None, p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))
